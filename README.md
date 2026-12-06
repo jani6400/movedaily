@@ -1,21 +1,21 @@
 # MoveDaily 🧘‍♂️🔥
 
-Tägliche Kurz-Workouts (1–15 Minuten) für **Mobility** (Hüfte, Rücken, Knie), **Kräftigung** (Po, Beine, Rumpf), **Dehnen** und **Entspannung** – nur mit Matte.
+Tägliche Workouts (5–30 Minuten) für **Mobility** (Hüfte, Rücken, Knie), **Kräftigung** (Po, Beine, Rumpf), **Dehnen**, **Entspannung** und **Klimmzug-Training** (Stange + Widerstandsband), dazu geführte **Meditationen**.
 Läuft als installierbare Web-App (PWA) auf dem Handy, offline, ohne Anmeldung. Alle Daten bleiben lokal auf dem Gerät.
 
 ## Features
 
-1. **Zeitwahl** – 1 / 3 / 5 / 10 / 15 Minuten, das Workout wird automatisch zusammengestellt
-2. **Fokuswahl** – Mix, Mobility, Kräftigung, Dehnen, Entspannung
+1. **Zeitwahl** – 5 / 10 / 15 / 20 / 30 Minuten, das Workout wird automatisch zusammengestellt
+2. **Fokuswahl** – Mix, Mobility, Kräftigung, Dehnen, Entspannung, Klimmzug (für den ersten Klimmzug), Meditation (je Länge sechs geführte YouTube-Videos – drei deutsche, drei englische – mit Vorschaubild)
 3. **Workout-Player** – Kreis-Timer, Vorbereitungszeit mit Vorschau, Pause / Weiter / Zurück
 4. **Zeit- oder Wiederholungs-Übungen** – inkl. automatischem Seitenwechsel bei einseitigen Übungen
-5. **3D-Figuren** – menschliches Körpermodell aus ~90 weich verschmolzenen Muskelbäuchen (männlich oder weiblich), einmalig im Hintergrund in ein Netz umgewandelt und per Skelett animiert; 360° drehbar, beanspruchte Muskeln (rot/orange) und Gelenke hervorgehoben
+5. **3D-Figuren** – realistisches Menschmodell auf Basis von [MakeHuman](https://github.com/makehumancommunity/makehuman) (männlich oder weiblich, mit Gesicht, Haaren, Augen und Sportkleidung), an das eigene Skelett angepasst und per Dual-Quaternion-Skinning animiert; Hände legen sich bei Stützübungen flach auf den Boden; 360° drehbar, beanspruchte Muskeln (rot/orange) und Gelenke hervorgehoben
 6. **Favoriten ❤️ & Ausblenden 🚫** – Favoriten kommen öfter dran, ausgeblendete nie wieder
-7. **Übungsbibliothek** – 66 Übungen (Schwerpunkt Dehnen), filterbar nach Kategorie, Körperbereich, Favoriten
+7. **Übungsbibliothek** – 79 Übungen (Schwerpunkt Dehnen), filterbar nach Kategorie, Körperbereich, Favoriten
 8. **Tägliche Routine** – Workout des Tages (Thema je Wochentag), Serie 🔥 und Kalender
 9. **Signale** – Countdown-Töne, Vibration, Display bleibt an
 10. **Offline & installierbar** – PWA mit App-Icon
-11. **Sprachansage** – sagt die nächste Übung an, Seitenwechsel, Halbzeit, Atemrhythmus
+11. **Sprachansage** – ausschließlich männliche Stimme; sagt die nächste Übung an, Seitenwechsel, Halbzeit, Atemrhythmus
 
 ## Auf GitHub Pages veröffentlichen (einmalig)
 
@@ -59,6 +59,7 @@ Dann `http://localhost:5173` öffnen. (Direktes Öffnen der `index.html` per Dop
 | `css/app.css` | Design (Navy `#001f3f`, Rot `#FF4136`, Orange `#FF851B`) |
 | `js/exercises.js` | Übungsdatenbank inkl. Posen für die Animation |
 | `js/figure.js` | Figuren-Engine (Gelenkwinkel → animierte SVG-Figur) |
+| `js/meditations.js` | Liste der Meditationsvideos (YouTube-IDs, Länge, Schwerpunkt) |
 | `js/generator.js` | Workout-Generator (Zeit, Fokus, Favoriten, Abwechslung) |
 | `js/player.js` | Workout-Player (Timer, Ablauf, Ansagen) |
 | `js/signals.js` | Töne, Vibration, Sprachausgabe, Wake Lock |
@@ -67,7 +68,11 @@ Dann `http://localhost:5173` öffnen. (Direktes Öffnen der `index.html` per Dop
 | `sw.js`, `manifest.webmanifest`, `icons/` | PWA (offline, installierbar) |
 | `tools/gallery.html` | Entwicklungs-Galerie aller Figuren (`/tools/gallery.html`) |
 | `tools/make_icons.py` | Erzeugt die App-Icons neu |
-| `js/body3d.js`, `js/meshgen.js`, `js/skin3d.js` | Körpermodell, Netz-Erzeugung (Web Worker), Skinning-Renderer |
+| `js/humanmodel.js` | Lädt das MakeHuman-Modell (`models/`) und passt es an das Skelett an (Gewichte, Muskeln, Kleidung) |
+| `js/skin3d.js` | WebGL-Renderer mit Dual-Quaternion-Skinning |
+| `js/body3d.js`, `js/meshgen.js` | Ersatz-Körpermodell aus Formen (falls `models/` fehlt) und Muskel-Zuordnung |
+| `models/` | Körpernetze (`body-*.bin`) und Texturen (WebP), erzeugt mit `tools/mh_build.py` |
+| `tools/mh_build.py` | Baut `models/` aus den MakeHuman-Dateien (Basisnetz, Ziele, Gewichte, Haut, Haare, Augen) |
 | `tools/snap.js` | Entwicklungs-Helfer: Figur als Bild exportieren |
 | `tools/shots.js` | Entwicklungs-Helfer: Referenzpose aus mehreren Blickwinkeln exportieren |
 
@@ -80,3 +85,15 @@ und in `tools/gallery.html?only=deine-id&cols=1` live anpassen.
 ---
 
 *Hinweis: Die Übungen ersetzen keine ärztliche oder physiotherapeutische Beratung. Bei Schmerzen abbrechen.*
+
+## Lizenzen der 3D-Daten
+
+Netz, Gewichte, Formziele, Hauttexturen, Haare, Augen, Brauen und Wimpern stammen aus
+[MakeHuman](https://github.com/makehumancommunity/makehuman) und den
+[MakeHuman System Assets](https://static.makehumancommunity.org/assets/assetpacks/makehuman_system_assets.html).
+Diese Daten stehen unter [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/) (gemeinfrei);
+der MakeHuman-Programmcode selbst (AGPL) wird nicht verwendet.
+
+`models/` neu bauen (benötigt numpy und Pillow): `python tools/mh_build.py <ordner>`. Dabei liegen in
+`<ordner>/core` aus `makehuman/data` die Dateien `base.obj`, `default.mhskel`, `default_weights.mhw` und
+`targets/*.target`, in `<ordner>/sys` aus den System-Assets `skins/`, `hair/`, `eyes/`, `eyebrows/` und `eyelashes/`.

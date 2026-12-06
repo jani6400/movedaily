@@ -3,7 +3,7 @@
 // Die Posen kommen aus den bestehenden 2D-Keyframes (figure.js) und werden in 3D übertragen:
 // Verkürzte Segmente ([winkel, skalierung]) bekommen die fehlende Tiefe zurück.
 
-import { normalizePose, lerpPose, place, prepare, ease, LEN, createFigure as createFigure2D, setFigureGender as setGender2D } from './figure.js';
+import { normalizePose, lerpPose, place, prepare, ease, LEN, propPoint, createFigure as createFigure2D, setFigureGender as setGender2D } from './figure.js';
 import { h } from './ui.js';
 import { ensureMesh, renderSkinned, onMeshReady, makeRenderer, disposeRenderer } from './skin3d.js';
 
@@ -147,7 +147,7 @@ function bindMesh(g, m) {
 
 // ==================== Körperbau ====================
 const C = {
-  skin: [0.80, 0.82, 0.85], skinFar: [0.70, 0.73, 0.77],
+  skin: [0.88, 0.71, 0.59], skinFar: [0.78, 0.62, 0.51],
   cloth: [0.16, 0.18, 0.22], hair: [0.20, 0.17, 0.15],
   hl: [0.91, 0.30, 0.22], hl2: [0.96, 0.58, 0.25],
   mat: [0.77, 0.81, 0.87], eye: [0.12, 0.13, 0.15],
@@ -155,11 +155,12 @@ const C = {
 let GENDER = 'm';
 export function setFigureGender(g) { GENDER = g === 'f' ? 'f' : 'm'; setGender2D(GENDER); }
 const B = () => (GENDER === 'f'
-  ? { hw: 9.6, sw: 14.8, pelvis: [8, 7.2, 12.4], waist: [11, 6.2, 8.4], rib: [12.5, 7.6, 10.2], delt: 4.3, ua: 3.3, fa: 2.7, th: 5.6, sh: 3.2, neck: 2.8, head: 8.2, arm: 0.86 }
-  : { hw: 9.0, sw: 17.6, pelvis: [8, 7, 11], waist: [11, 6.6, 9.4], rib: [13, 8.6, 11.6], delt: 5.2, ua: 3.8, fa: 3.1, th: 5.8, sh: 3.4, neck: 3.3, head: 8.6, arm: 1 });
+  ? { hw: 10.5, sw: 17.9, pelvis: [8, 7.2, 12.4], waist: [11, 6.2, 8.4], rib: [12.5, 7.6, 10.2], delt: 4.3, ua: 3.3, fa: 2.7, th: 5.6, sh: 3.2, neck: 2.8, head: 8.2, arm: 0.86 }
+  : { hw: 11.7, sw: 21.6, pelvis: [8, 7, 11], waist: [11, 6.6, 9.4], rib: [13, 8.6, 11.6], delt: 5.2, ua: 3.8, fa: 3.1, th: 5.8, sh: 3.4, neck: 3.3, head: 8.6, arm: 1 });
 
 // Ruhepose (A-Pose) für das einmalig erzeugte Körpernetz
-const REST_POSE = { torso: 180, neck: 180, uaN: [0, 0.8], faN: [0, 0.8], uaF: [0, 0.8], faF: [0, 0.8], thN: [0, 0.985], shN: [0, 0.985], ftN: 90, thF: [0, 0.985], shF: [0, 0.985], ftF: 90 };
+// entspricht der Grundhaltung des MakeHuman-Modells (Arme ~40° abgespreizt, Unterarme leicht nach vorn)
+const REST_POSE = { torso: 180, neck: 180, uaN: [0, 0.75], faN: [56, 0.86], uaF: [0, 0.75], faF: [56, 0.86], thN: [5, 0.995], shN: [-2, 0.994], ftN: [72, 0.99], thF: [5, 0.995], shF: [-2, 0.994], ftF: [72, 0.99] };
 const REST_ANIM = { frames: [REST_POSE] };
 const restModel = () => build3D(normalizePose(REST_POSE), REST_ANIM);
 
@@ -207,6 +208,24 @@ function build3D(P, anim) {
   const J = {};
   for (const k of ['hip', 'hipN', 'hipF', 'sc', 'soN', 'soF', 'head', 'spine', 'elN', 'wrN', 'elF', 'wrF', 'knN', 'anN', 'toN', 'knF', 'anF', 'toF']) J[k] = W(p[k], z[k]);
   J.ctrl = W(p.ctrl, (z.hip + z.sc) / 2);
+  // Schulter- und Hüftgelenke immer in echter Körperbreite (die 2D-Ansichten von vorn/oben zeichnen sie
+  // enger). Sonst würden die Arme in den Rumpf geschoben und die Haut an der Schulter falten.
+  if (!plane) {
+    const tu = V.norm(V.sub(J.sc, J.hip));
+    const widen = (n, f, half, chainN, chainF) => {
+      let l = V.sub(J[n], J[f]);
+      l = V.sub(l, V.mul(tu, V.dot(l, tu)));
+      if (V.len(l) < 1e-3) return;
+      l = V.norm(l);
+      const mid = V.mul(V.add(J[n], J[f]), 0.5);
+      for (const [k, sg, chain] of [[n, 1, chainN], [f, -1, chainF]]) {
+        const d = V.sub(V.add(mid, V.mul(l, sg * half)), J[k]);
+        for (const q of [k, ...chain]) J[q] = V.add(J[q], d);
+      }
+    };
+    widen('soN', 'soF', b.sw, ['elN', 'wrN'], ['elF', 'wrF']);
+    widen('hipN', 'hipF', b.hw, ['knN', 'anN', 'toN'], ['knF', 'anF', 'toF']);
+  }
   // Vorderseite (Blickrichtung des Körpers)
   const camDir = mode === 'top' ? [0, 1, 0] : facing === 'away' ? [0, 0, -1] : [0, 0, 1];
   const ant2D = (d2) => { // d2: 2D-Richtung im Bild → Vorderseite im Bild
@@ -214,6 +233,21 @@ function build3D(P, anim) {
     return mode === 'top' ? [a[0], 0, a[1]] : [a[0], -a[1], 0];
   };
   const dir2D = (a, b2) => { const dx = p[b2][0] - p[a][0], dy = p[b2][1] - p[a][1]; const l = Math.hypot(dx, dy) || 1; return [dx / l, dy / l]; };
+  const props = buildProps(p, anim, J, W, plane, mode, b);
+  // Das Körpernetz hat die N-Seite rechts (Ruhepose). Liegt N in dieser Ansicht links, wäre die Figur
+  // gespiegelt – das lässt sich nicht durch Drehen der Knochen darstellen (Haut reißt an Schulter und Hüfte).
+  // Dann die Seiten tauschen: der Körper ist symmetrisch, Markierungen werden mitgetauscht.
+  const fwd = plane ? ant2D(dir2D('hip', 'sc')).map((x) => -x) : camDir;
+  const right = V.cross(fwd, V.norm(V.sub(J.sc, J.hip)));
+  const sideVec = V.len(V.sub(J.soN, J.soF)) > 1 ? V.sub(J.soN, J.soF) : V.sub(J.hipN, J.hipF);
+  const swapped = V.dot(sideVec, right) < -1e-3;
+  const Jm = { ...J };
+  if (swapped) {
+    for (const k of ['hip', 'so', 'el', 'wr', 'kn', 'an', 'to']) {
+      [J[k + 'N'], J[k + 'F']] = [J[k + 'F'], J[k + 'N']];
+      [p[k + 'N'], p[k + 'F']] = [p[k + 'F'], p[k + 'N']];
+    }
+  }
   const lateralRef = V.len(V.sub(J.hipN, J.hipF)) > 0.5 ? V.norm(V.sub(J.hipN, J.hipF)) : (plane ? (mode === 'top' ? [0, 1, 0] : [0, 0, 1]) : [1, 0, 0]);
   const frame = (a, b2, k2D, side) => {
     const A = J[a], Bp = J[b2];
@@ -248,7 +282,29 @@ function build3D(P, anim) {
   F.neck.an = V.norm(V.sub(F.torso.an, V.mul(F.neck.u, V.dot(F.torso.an, F.neck.u))));
   F.neck.lat = V.norm(V.cross(F.neck.u, F.neck.an));
   if (V.dot(F.neck.lat, lateralRef) < 0) F.neck.lat = V.mul(F.neck.lat, -1);
-  return { J, F, mode };
+  return { J, Jm, F, mode, props, swapped };
+}
+
+// Requisiten: Klimmzugstange und Widerstandsband als Röhren { a, b, r, col }
+function buildProps(p, anim, J, W, plane, mode, b) {
+  const out = [];
+  if (!anim.bar && !anim.band) return out;
+  const lat = plane ? (mode === 'top' ? [0, 1, 0] : [0, 0, 1]) : [1, 0, 0];
+  const c = W(propPoint(p, anim, 'bar'), 0);
+  if (anim.bar) {
+    const half = b.sw + 26;
+    out.push({ a: V.add(c, V.mul(lat, -half)), b: V.add(c, V.mul(lat, half)), r: 1.8, col: 'bar' });
+  }
+  const grip = (s) => V.add(J['wr' + s], V.mul(V.norm(V.sub(J['wr' + s], J['el' + s])), 8)); // wie GRIP in figure.js
+  const pt = (n) => (n === 'hN' || n === 'hF' ? grip(n[1]) : J[n]);
+  for (const [n1, n2] of anim.band || []) {
+    if (n1 === 'bar') { // Schlaufe: zwei Stränge von der Stange zum Körper
+      const q = pt(n2);
+      const base = V.add(c, V.mul(lat, V.dot(V.sub(q, c), lat)));
+      for (const o of [-2.2, 2.2]) out.push({ a: V.add(base, V.mul(lat, o)), b: q, r: 0.75, col: 'band' });
+    } else out.push({ a: pt(n1), b: pt(n2), r: 0.75, col: 'band' });
+  }
+  return out;
 }
 
 // ==================== Modell zusammensetzen ====================
@@ -403,8 +459,19 @@ function partsFor(model, target) {
   return out;
 }
 
+// Markierte Muskeln mit vertauschten Seiten (wenn build3D die Seiten getauscht hat)
+const swapCache = new WeakMap();
+function swapSides(target) {
+  if (!target) return target;
+  if (!swapCache.has(target)) {
+    const sw = (list) => list && list.map((x) => (x.side ? { ...x, side: x.side === 'N' ? 'F' : 'N' } : x));
+    swapCache.set(target, { ...target, p: sw(target.p), s: sw(target.s) });
+  }
+  return swapCache.get(target);
+}
+
 function jointMarkers(model, target) {
-  const { J } = model;
+  const J = model.Jm || model.J;
   const pts = [];
   for (const { m, side } of target?.j || []) {
     const sides = side ? [side] : ['N', 'F'];
@@ -523,6 +590,7 @@ function boxFor(anim) {
     for (let s = 0; s <= 6; s++) {
       const m = build3D(lerpPose(A, Bf, s / 6), anim);
       for (const k in m.J) for (let d = 0; d < 3; d++) { mn[d] = Math.min(mn[d], m.J[k][d]); mx[d] = Math.max(mx[d], m.J[k][d]); }
+      for (const pr of m.props) for (const q of [pr.a, pr.b]) for (let d = 0; d < 3; d++) { mn[d] = Math.min(mn[d], q[d]); mx[d] = Math.max(mx[d], q[d]); }
     }
   }
   const rawMinY = mn[1];
@@ -618,6 +686,7 @@ export function createFigure(anim, opts = {}) {
         if (!view.box) view.box = boxFor(baseAnim);
         const model = build3D(basePose, baseAnim);
         model.joints = target ? jointMarkers(model, target) : [];
+        const tgt = model.swapped ? swapSides(target) : target;
         if (live) {
           // direkt in eine eigene WebGL-Zeichenfläche zeichnen (kein Kopieren pro Bild)
           if (!inst) {
@@ -625,13 +694,13 @@ export function createFigure(anim, opts = {}) {
             wrap.insertBefore(glCanvas, canvas.nextSibling);
             inst = makeRenderer(glCanvas);
           }
-          if (inst && renderSkinned(view, model, target, GENDER, w, hgt, !!anim.base, inst)) {
+          if (inst && renderSkinned(view, model, tgt, GENDER, w, hgt, !!anim.base, inst)) {
             canvas.style.visibility = 'hidden';
             dirty = false;
             return;
           }
         }
-        src = renderSkinned(view, model, target, GENDER, w, hgt, !!anim.base);
+        src = renderSkinned(view, model, tgt, GENDER, w, hgt, !!anim.base);
         upgraded = !!src;
       }
       if (!src) {

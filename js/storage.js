@@ -19,6 +19,13 @@ function fresh() {
   return { favorites: [], hidden: [], history: [], settings: { ...DEFAULT_SETTINGS } };
 }
 
+// Workout-Längen gibt es nur noch ab 5 Minuten
+const LENGTHS = [5, 10, 15, 20, 30];
+function migrate(st) {
+  for (const k of ['dailyMinutes', 'lastMinutes']) if (!LENGTHS.includes(st[k])) st[k] = LENGTHS.find((v) => v >= st[k]) || 5;
+  return st;
+}
+
 function load() {
   try {
     const raw = JSON.parse(localStorage.getItem(KEY));
@@ -27,7 +34,7 @@ function load() {
       favorites: raw.favorites || [],
       hidden: raw.hidden || [],
       history: raw.history || [],
-      settings: { ...DEFAULT_SETTINGS, ...(raw.settings || {}) },
+      settings: migrate({ ...DEFAULT_SETTINGS, ...(raw.settings || {}) }),
     };
   } catch {
     return fresh();

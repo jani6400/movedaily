@@ -3,7 +3,7 @@
 import { EXERCISES, BY_ID, exerciseSeconds } from './exercises.js';
 import { store, dateKey } from './storage.js';
 
-export const DURATIONS = [1, 3, 5, 10, 15];
+export const DURATIONS = [5, 10, 15, 20, 30];
 
 export const FOCI = {
   mix: { label: 'Mix', icon: '✨', desc: 'Von allem etwas' },
@@ -11,6 +11,8 @@ export const FOCI = {
   strength: { label: 'Kräftigung', icon: '💪', desc: 'Po, Beine, Rumpf' },
   stretch: { label: 'Dehnen', icon: '🧘', desc: 'Länge & Weite' },
   relax: { label: 'Entspannung', icon: '🌙', desc: 'Runterkommen' },
+  pullup: { label: 'Klimmzug', icon: '🏋️', desc: 'Der erste Klimmzug' },
+  meditation: { label: 'Meditation', icon: '🧘', desc: 'Geführte Videos' },
 };
 
 // Ablauf je Fokus: Phasen mit Anteil an der Übungsanzahl
@@ -38,6 +40,12 @@ const PLANS = {
     { cats: ['stretch'], share: 0.35 },
     { cats: ['relax'], share: 0.65, main: true },
   ],
+  // Klimmzug: kurz aufwärmen, dann Zug- und Rumpfübungen, zum Schluss dehnen
+  pullup: [
+    { cats: ['mobility'], share: 0.15 },
+    { cats: ['pullup'], share: 0.7, main: true },
+    { cats: ['stretch'], share: 0.15 },
+  ],
 };
 
 // Workout des Tages: Thema je Wochentag (So=0)
@@ -45,7 +53,7 @@ const PLANS = {
 const DAILY_THEME = ['relax', 'stretch', 'strength', 'stretch', 'mobility', 'stretch', 'mix'];
 const DAY_NAMES = ['Sonntag', 'Montag', 'Dienstag', 'Mittwoch', 'Donnerstag', 'Freitag', 'Samstag'];
 
-const SLOT = { 1: 20, 3: 35, 5: 45, 10: 50, 15: 55 };
+const SLOT = { 5: 45, 10: 50, 15: 55, 20: 55, 30: 60 };
 
 function mulberry32(a) {
   return function () {

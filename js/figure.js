@@ -5,7 +5,8 @@
 // Jeder Segmentwert ist entweder ein Winkel oder [winkel, skalierung] (Skalierung < 1
 // = perspektivische Verkürzung, z. B. wenn ein Bein zur Kamera zeigt).
 
-export const LEN = { torso: 50, neck: 6, head: 9, ua: 26, fa: 24, th: 38, sh: 36, ft: 11 };
+// Segmentlängen (cm) in realistischen Proportionen (passend zum 3D-Körpermodell)
+export const LEN = { torso: 50, neck: 8, head: 12, ua: 27, fa: 26, th: 44, sh: 44, ft: 15 };
 
 const RAD = Math.PI / 180;
 const dir = (a) => [Math.sin(a * RAD), Math.cos(a * RAD)];
@@ -88,12 +89,35 @@ function groundY(pts) {
   return m;
 }
 
+// Klimmzugstange: Höhe über dem Boden; Griffpunkt = etwas jenseits des Handgelenks
+export const BAR_H = 200;
+export const barH = (anim) => anim.barH || BAR_H;
+const GRIP = 8; // Stange liegt in der Handfläche
+export function gripPt(pts, s) {
+  const w = pts['wr' + s], e = pts['el' + s];
+  const L = Math.hypot(w[0] - e[0], w[1] - e[1]) || 1;
+  return [w[0] + ((w[0] - e[0]) / L) * GRIP, w[1] + ((w[1] - e[1]) / L) * GRIP];
+}
+// Endpunkt eines Bandes: 'bar' = Stange, 'hN'/'hF' = Hand, sonst ein Gelenk
+export function propPoint(pts, anim, name) {
+  if (name === 'bar') return [anim.bar === 'hang' ? 0 : anim.barX || 0, -barH(anim)];
+  if (name === 'hN' || name === 'hF') return gripPt(pts, name[1]);
+  return pts[name];
+}
+
 // Figur in die Szene setzen: Boden bei y=0, Anker-Gelenk bei x=0
+// anim.bar === 'hang': Hände greifen die Stange (Figur hängt), sonst steht/liegt sie auf dem Boden
 export function place(P, anim) {
   const pts = fk(P);
-  const a = pts[anim.anchor || 'hip'];
-  const dx = -a[0];
-  const dy = anim.view === 'top' ? -a[1] : -groundY(pts);
+  let dx, dy;
+  if (anim.bar === 'hang') {
+    const g = gripPt(pts, 'N');
+    dx = -g[0]; dy = -barH(anim) - g[1];
+  } else {
+    const a = pts[anim.anchor || 'hip'];
+    dx = -a[0];
+    dy = anim.view === 'top' ? -a[1] : -groundY(pts);
+  }
   for (const k in pts) pts[k] = [pts[k][0] + dx, pts[k][1] + dy];
   return pts;
 }
@@ -132,6 +156,10 @@ export function prepare(anim) {
   for (let i = 0; i < seq.length; i++) {
     const A = frames[seq[i]], B = frames[seq[(i + 1) % seq.length]];
     for (let s = 0; s <= 10; s++) grow(place(lerpPose(A, B, s / 10), anim));
+  }
+  if (anim.bar) { // Stange mit ins Bild
+    const bx = anim.bar === 'hang' ? 0 : anim.barX || 0;
+    minX = Math.min(minX, bx - 6); maxX = Math.max(maxX, bx + 6); minY = Math.min(minY, -barH(anim) - 8);
   }
   const body = { minX, maxX, minY, maxY };
   const prep = { frames, seq, T, holds, body };
@@ -275,6 +303,7 @@ export const MUSCLES = {
   upperback: { label: 'Oberer Rücken', parts: [['torso', 0.52, 0.96, 'post']] },
   chest: { label: 'Brust', parts: [['torso', 0.6, 0.93, 'ant']] },
   shoulders: { label: 'Schultern', parts: [['ua', 0, 0.36, 'mid'], ['torso', 0.9, 1, 'mid']] },
+  arms: { label: 'Bizeps & Unterarme', parts: [['ua', 0.2, 0.95, 'ant'], ['fa', 0, 0.7, 'ant']] },
   neck: { label: 'Nacken', parts: [['neck', 0, 1, 'mid']] },
   feet: { label: 'Fußsohlen', parts: [['foot', 0, 1, 'mid']] },
 };
@@ -302,10 +331,11 @@ function regionPaths(p, list, st, owner) {
       if (side && side !== owner) continue;
       const s = owner;
       const r = BODY_R;
-      if (seg === 'ua') continue; // Schultern: siehe shoulderPaths
+      if (seg === 'ua' && m === 'shoulders') continue; // Schultern: siehe shoulderPaths
       if (seg === 'th') d += limbBand(p['hip' + s], p['kn' + s], r.th[0], r.th[1], t0, t1, o1, o2, sign);
       else if (seg === 'sh') d += limbBand(p['kn' + s], p['an' + s], r.sh[0], r.sh[1], t0, t1, o1, o2, sign);
       else if (seg === 'ua') d += limbBand(p['so' + s], p['el' + s], r.ua[0], r.ua[1], t0, t1, o1, o2, sign);
+      else if (seg === 'fa') d += limbBand(p['el' + s], p['wr' + s], r.fa[0], r.fa[1], t0, t1, o1, o2, sign);
       else if (seg === 'foot') {
         const an = p['an' + s], to = p['to' + s];
         if (Math.hypot(to[0] - an[0], to[1] - an[1]) > 1) d += limbBand(an, to, r.foot[0], r.foot[1], 0, 1, -0.85, 0.85, sign);
@@ -573,6 +603,7 @@ export function createFigure(anim, opts = {}) {
   } else {
     el('line', { x1: fmt(vb.x0), x2: fmt(vb.x0 + vb.w), y1: 0, y2: 0, class: 'ground' }, props);
     el('rect', { x: fmt(b.minX - 10), y: 0.4, width: fmt(b.maxX - b.minX + 20), height: 4, rx: 2, class: 'mat' }, props);
+    if (anim.bar) el('circle', { cx: fmt(anim.bar === 'hang' ? 0 : anim.barX || 0), cy: -barH(anim), r: 2.6, class: 'bar' }, props);
     if (anim.wall) {
       const x = anim.wall === 'left' ? b.minX - 2 : b.maxX + 2;
       const w = 7;
@@ -597,6 +628,8 @@ export function createFigure(anim, opts = {}) {
     }
   }
 
+  const gBand = el('g', { class: 'bands' }, svg);
+  const bands = (anim.band || []).map(() => el('line', { class: 'band' }, gBand));
   const gb = el('g', { class: 'body' }, svg);
   const body = buildBody(gb, anim.order);
   const st = figStyle(anim);
@@ -607,6 +640,11 @@ export function createFigure(anim, opts = {}) {
   const render = (P) => {
     const p = place(P, anim);
     drawBody(body, p, st, target);
+    (anim.band || []).forEach(([a, b], i) => {
+      const A = propPoint(p, anim, a), B = propPoint(p, anim, b);
+      bands[i].setAttribute('x1', fmt(A[0])); bands[i].setAttribute('y1', fmt(A[1]));
+      bands[i].setAttribute('x2', fmt(B[0])); bands[i].setAttribute('y2', fmt(B[1]));
+    });
     const jp = target ? jointPoints(p, target.j) : [];
     while (rings.length < jp.length) rings.push(el('circle', { r: 5.2, class: 'joint' }, gJ));
     jp.forEach((q, i) => { rings[i].setAttribute('cx', fmt(q[0])); rings[i].setAttribute('cy', fmt(q[1])); });

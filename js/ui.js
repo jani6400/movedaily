@@ -48,12 +48,15 @@ const ICONS = {
   dumbbell: 'M5 7.5h3v9H5z M16 7.5h3v9h-3z M2.5 10v4 M21.5 10v4 M8 12h8',
   stretch: 'M15 3h6v6 M9 21H3v-6 M21 3l-7 7 M3 21l7-7',
   moon: 'M20.5 14.5A8.5 8.5 0 0 1 9.5 3.5a8.5 8.5 0 1 0 11 11z',
+  pullup: 'M2 4h20 M7 4v4.5L10 12 M17 4v4.5L14 12 M14 9a2 2 0 1 1-4 0 2 2 0 0 1 4 0 M10 12h4v5 M10 12v5 M10 17l-1 4 M14 17l1 4',
+  lotus: 'M12 20c-2.5-2.6-2.5-8.4 0-12 2.5 3.6 2.5 9.4 0 12z M12 20c-3.6 0-7.5-1.6-9-6 3.8-.6 7 1.4 9 6z M12 20c3.6 0 7.5-1.6 9-6-3.8-.6-7 1.4-9 6z',
+  external: 'M14 4h6v6 M20 4l-9 9 M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5',
   bulb: 'M9 18h6 M10 21h4 M12 3a6 6 0 0 0-3.6 10.8c.6.5 1 1.2 1 2V16h5.2v-.2c0-.8.4-1.5 1-2A6 6 0 0 0 12 3z',
   target: 'M22 12a10 10 0 1 1-20 0 10 10 0 0 1 20 0 M18 12a6 6 0 1 1-12 0 6 6 0 0 1 12 0 M14 12a2 2 0 1 1-4 0 2 2 0 0 1 4 0',
 };
 
 // Kategorie/Fokus → Icon
-export const CAT_ICON = { mix: 'sparkle', mobility: 'rotate', strength: 'dumbbell', stretch: 'stretch', relax: 'moon' };
+export const CAT_ICON = { mix: 'sparkle', mobility: 'rotate', strength: 'dumbbell', stretch: 'stretch', relax: 'moon', pullup: 'pullup', meditation: 'lotus' };
 
 export function icon(name) {
   const span = document.createElement('span');

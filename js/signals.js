@@ -105,7 +105,8 @@ export function vibrate(pattern) {
 
 // ==================== Sprachausgabe ====================
 // Browser können nur Stimmen nutzen, die auf dem Gerät installiert sind. Wir wählen
-// automatisch eine männliche, möglichst natürlich klingende deutsche Stimme.
+// ausschließlich männliche, möglichst natürlich klingende deutsche Stimmen. Ist keine installiert,
+// bleibt die Ansage stumm (statt mit einer Frauenstimme zu sprechen).
 const MALE = /\b(stefan|conrad|killian|kilian|markus|yannick|martin|viktor|eddy|reed|rocko|grandpa|florian|jonas|ralf|christoph|bernd|klaus|kasper|hans|daniel|thomas|michael|lukas|felix|christian|matthias|male|männlich)\b/i;
 const FEMALE = /\b(anna|petra|helena|hedda|katja|marlene|vicki|sandy|shelley|flo|amala|seraphina|louisa|elke|gisela|tanja|ingrid|female|weiblich)\b|google deutsch/i;
 const QUALITY = /natural|neural|premium|enhanced|erweitert|siri/i;
@@ -131,7 +132,7 @@ function score(v) {
 export function germanVoices() {
   if (!('speechSynthesis' in window)) return [];
   return speechSynthesis.getVoices()
-    .filter((v) => v.lang && v.lang.toLowerCase().startsWith('de'))
+    .filter((v) => v.lang && v.lang.toLowerCase().startsWith('de') && genderOf(v) === 'male')
     .sort((a, b) => score(b) - score(a));
 }
 
@@ -150,13 +151,13 @@ export const currentVoice = () => { pickVoice(); return voice; };
 export function speak(text, { interrupt = true } = {}) {
   if (!store.settings.voice || !('speechSynthesis' in window) || !text) return;
   pickVoice();
+  if (!voice) return; // keine männliche deutsche Stimme auf dem Gerät
   if (interrupt) speechSynthesis.cancel();
   const u = new SpeechSynthesisUtterance(text);
-  u.lang = voice?.lang || 'de-DE';
-  if (voice) u.voice = voice;
-  // ruhiges Sprechtempo; ist keine männliche Stimme installiert, etwas tiefer
-  u.rate = 0.96;
-  u.pitch = voice && genderOf(voice) !== 'male' ? 0.82 : 0.98;
+  u.lang = voice.lang || 'de-DE';
+  u.voice = voice;
+  u.rate = 0.96; // ruhiges Sprechtempo
+  u.pitch = 0.98;
   u.volume = 1;
   speechSynthesis.speak(u);
 }

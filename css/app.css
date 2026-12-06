@@ -103,6 +103,8 @@ a { color: inherit; }
 .cat-strength { color: var(--red-text); }
 .cat-stretch { color: var(--yellow); }
 .cat-relax { color: var(--aqua); }
+.cat-pullup { color: #FF9F8A; }
+.cat-meditation { color: #C9B6FF; }
 
 /* ---------- Buttons ---------- */
 .btn {
@@ -221,6 +223,30 @@ a { color: inherit; }
 @keyframes pop-in { from { transform: scale(0.2); opacity: 0; } to { transform: none; opacity: 1; } }
 .focus-card.on .focus-check .ico { width: 14px; height: 14px; }
 .focus-card.on .focus-check .ico svg { stroke-width: 3.2; }
+
+/* Meditation */
+.med-list { display: flex; flex-direction: column; gap: 10px; margin-top: 14px; }
+.med-card {
+  display: grid; grid-template-columns: 132px minmax(0, 1fr) auto; align-items: center; gap: 12px; padding: 10px;
+  border-radius: var(--r-md); background: var(--bg-elev); color: inherit; text-decoration: none;
+  transition: transform 0.28s var(--spring), background 0.3s var(--smooth);
+}
+.med-card:active { transform: scale(0.98); transition-duration: 0.08s; }
+.med-thumb { position: relative; display: block; aspect-ratio: 16 / 9; border-radius: var(--r-sm); overflow: hidden; background: var(--bg-elev-2); }
+.med-thumb img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.med-len { position: absolute; right: 5px; bottom: 5px; padding: 1px 5px; border-radius: 5px; background: rgba(0, 0, 0, 0.78); color: #fff; font-size: 0.6875rem; font-weight: 600; font-variant-numeric: tabular-nums; }
+.med-play { position: absolute; inset: 0; display: grid; place-items: center; color: #fff; opacity: 0.9; }
+.med-play .ico { width: 26px; height: 26px; filter: drop-shadow(0 1px 3px rgba(0, 0, 0, 0.6)); }
+.med-play svg { fill: currentColor; }
+.med-txt { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.med-txt b { font-weight: 600; line-height: 1.25; overflow-wrap: anywhere; }
+.med-txt .secondary { font-size: 0.8125rem; overflow-wrap: anywhere; }
+.med-focus { font-size: 0.75rem; font-weight: 700; letter-spacing: 0.02em; text-transform: uppercase; }
+.med-tags { display: flex; align-items: center; gap: 6px; }
+.med-lang { font-size: 0.625rem; font-weight: 700; padding: 1px 5px; border-radius: 4px; background: var(--bg-elev-2); color: var(--label-2); }
+.med-ext { color: var(--label-3); }
+.med-ext .ico { width: 18px; height: 18px; }
+@media (max-width: 360px) { .med-card { grid-template-columns: 110px minmax(0, 1fr); } .med-ext { display: none; } }
 
 /* ---------- Gruppierte Listen (Inset Grouped) ---------- */
 .group { display: flex; flex-direction: column; gap: 6px; }
@@ -476,6 +502,8 @@ body.playing::after { display: none; }
 .figure .mat { fill: #D5DFEA; stroke: var(--ink); stroke-width: 1.1; }
 .figure .mat-top { fill: #E3EAF2; stroke: #B9C6D6; stroke-width: 1.2; stroke-dasharray: 3 3; }
 .figure .wall { fill: #DCE3EC; stroke: var(--ink); stroke-width: 1.1; }
+.figure .bar { fill: #7A8594; stroke: var(--ink); stroke-width: 1; }
+.figure .band { stroke: #FF851B; stroke-width: 1.6; stroke-linecap: round; }
 .figure .view-label { fill: #5A6B80; font-weight: 700; letter-spacing: 0.02em; }
 
 /* Bühnen für Illustrationen: helle „Papier“-Karten */

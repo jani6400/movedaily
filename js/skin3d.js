@@ -2,8 +2,9 @@
 // und pro Bild nur noch über 13 Knochen bewegt. So läuft die Animation flüssig, auch auf dem Handy.
 
 import { buildPrims } from './body3d.js';
+import { loadHuman } from './humanmodel.js';
 
-const BONES = ['tL', 'tU', 'head', 'uaN', 'faN', 'uaF', 'faF', 'thN', 'shN', 'ftN', 'thF', 'shF', 'ftF'];
+const BONES = ['tL', 'tU', 'head', 'uaN', 'faN', 'uaF', 'faF', 'thN', 'shN', 'ftN', 'thF', 'shF', 'ftF', 'hdN', 'hdF'];
 
 // ---------- Vektorhilfen ----------
 const add = (a, b) => [a[0] + b[0], a[1] + b[1], a[2] + b[2]];
@@ -16,43 +17,92 @@ const norm = (a) => { const l = len(a) || 1; return [a[0] / l, a[1] / l, a[2] / 
 
 // ---------- Shader ----------
 const BODY_VS = `#version 300 es
-in vec3 aPos; in vec3 aNrm; in vec4 aBI; in vec4 aBW; in vec3 aCol; in vec2 aHL; in float aAO;
-uniform mat4 uBones[13];
+in vec3 aPos; in vec3 aNrm; in vec4 aBI; in vec4 aBW; in vec3 aCol; in vec2 aHL; in float aAO; in vec2 aUV; in float aCloth;
+uniform vec4 uQr[15]; uniform vec4 uQd[15]; // Dual-Quaternionen je Knochen (kein Einknicken an Gelenken)
 uniform mat4 uView, uProj;
-out vec3 vN; out vec3 vP; out vec3 vCol; out vec2 vHL; out float vAO;
+out vec3 vN; out vec3 vP; out vec3 vCol; out vec2 vHL; out float vAO; out vec3 vR; out vec2 vUV; out float vCloth;
+vec3 qrot(vec4 q, vec3 v) { return v + 2.0 * cross(q.xyz, cross(q.xyz, v) + q.w * v); }
 void main() {
-  mat4 M = uBones[int(aBI.x)] * aBW.x + uBones[int(aBI.y)] * aBW.y + uBones[int(aBI.z)] * aBW.z + uBones[int(aBI.w)] * aBW.w;
-  vec4 wp = M * vec4(aPos, 1.0);
+  vec4 r0 = uQr[int(aBI.x)];
+  vec4 br = r0 * aBW.x, bd = uQd[int(aBI.x)] * aBW.x;
+  vec4 r1 = uQr[int(aBI.y)], r2 = uQr[int(aBI.z)], r3 = uQr[int(aBI.w)];
+  float s1 = dot(r0, r1) < 0.0 ? -1.0 : 1.0, s2 = dot(r0, r2) < 0.0 ? -1.0 : 1.0, s3 = dot(r0, r3) < 0.0 ? -1.0 : 1.0;
+  br += r1 * aBW.y * s1 + r2 * aBW.z * s2 + r3 * aBW.w * s3;
+  bd += uQd[int(aBI.y)] * aBW.y * s1 + uQd[int(aBI.z)] * aBW.z * s2 + uQd[int(aBI.w)] * aBW.w * s3;
+  float l = length(br); br /= l; bd /= l;
+  vec3 t = 2.0 * (br.w * bd.xyz - bd.w * br.xyz + cross(br.xyz, bd.xyz));
+  vec4 wp = vec4(qrot(br, aPos) + t, 1.0);
   vec4 vp = uView * wp;
   vP = vp.xyz;
-  vN = mat3(uView) * (mat3(M) * aNrm);
-  vCol = aCol; vHL = aHL; vAO = aAO;
+  vN = mat3(uView) * qrot(br, aNrm);
+  vCol = aCol; vHL = aHL; vAO = aAO; vR = aPos; vUV = aUV; vCloth = aCloth;
   gl_Position = uProj * vp;
 }`;
 const BODY_FS = `#version 300 es
 precision highp float;
 uniform vec3 uCol[6];
-in vec3 vN; in vec3 vP; in vec3 vCol; in vec2 vHL; in float vAO;
+uniform int uMode;          // 0 = Vertexfarbe (Ersatznetz), 1 = Haut-Textur, 2 = Auge, 3 = Haare/Brauen/Wimpern (Alpha)
+uniform sampler2D uTex;
+uniform vec3 uCloth;        // Farbe der Shorts / des Tops
+in vec3 vN; in vec3 vP; in vec3 vCol; in vec2 vHL; in float vAO; in vec3 vR; in vec2 vUV; in float vCloth;
 out vec4 frag;
+// leichtes Rauschen (im Ruhe-Raum, bewegt sich mit dem Körper)
+float hash(vec3 p) { p = fract(p * 0.3183099 + 0.1); p *= 17.0; return fract(p.x * p.y * p.z * (p.x + p.y + p.z)); }
+float noise(vec3 x) {
+  vec3 i = floor(x), f = fract(x); f = f * f * (3.0 - 2.0 * f);
+  return mix(mix(mix(hash(i), hash(i + vec3(1, 0, 0)), f.x), mix(hash(i + vec3(0, 1, 0)), hash(i + vec3(1, 1, 0)), f.x), f.y),
+             mix(mix(hash(i + vec3(0, 0, 1)), hash(i + vec3(1, 0, 1)), f.x), mix(hash(i + vec3(0, 1, 1)), hash(i + vec3(1, 1, 1)), f.x), f.y), f.z);
+}
 void main() {
   vec3 n = normalize(vN);
   vec3 v = normalize(-vP);
   if (dot(n, v) < 0.0) n = -n;
   vec3 base = vCol;
+  float alpha = 1.0, skin = 0.0, cloth = 0.0, gloss = 1.0;
+  float mott = noise(vR * 0.35) * 0.6 + noise(vR * 1.3) * 0.4;
+  if (uMode == 0) {
+    skin = smoothstep(0.08, 0.2, base.r - base.b) * smoothstep(0.2, 0.35, base.r);
+    base *= mix(1.0, 0.94 + 0.1 * mott, skin);
+  } else if (uMode == 1) {
+    base = texture(uTex, vUV).rgb;
+    base = mix(vec3(dot(base, vec3(0.3, 0.55, 0.15))), base, 0.88) * vec3(1.0, 0.985, 0.99); // etwas weniger gesättigt
+    skin = 1.0;
+    cloth = smoothstep(-0.35, 0.35, vCloth);
+    float weave = 0.93 + 0.07 * noise(vR * 2.6);
+    base = mix(base, uCloth * weave, cloth);
+    skin *= 1.0 - cloth;
+  } else if (uMode == 2) {
+    vec4 t = texture(uTex, vUV);
+    if (t.a < 0.5) discard; // Hornhaut-Schale: durchsichtig
+    base = t.rgb;
+    gloss = 2.5;
+  } else {
+    vec4 t = texture(uTex, vUV);
+    if (t.a < 0.12) discard;
+    base = t.rgb; alpha = t.a; gloss = 0.6;
+  }
   base = mix(base, uCol[4], smoothstep(0.2, 0.7, vHL.x));
   base = mix(base, uCol[5], smoothstep(0.2, 0.7, vHL.y));
   vec3 L1 = normalize(vec3(-0.5, 0.8, 0.55));
   vec3 L2 = normalize(vec3(0.8, 0.15, 0.3));
-  float dif = clamp(dot(n, L1), 0.0, 1.0);
-  float wrap = clamp(dot(n, L1) * 0.5 + 0.5, 0.0, 1.0);
-  float fill = clamp(dot(n, L2), 0.0, 1.0);
-  float sky = 0.5 + 0.5 * n.y;
-  float spec = pow(clamp(dot(n, normalize(L1 + v)), 0.0, 1.0), 28.0) * 0.16;
-  float rim = pow(1.0 - clamp(dot(n, v), 0.0, 1.0), 3.0) * 0.18;
+  float nl = dot(n, L1);
+  float dif = clamp(nl, 0.0, 1.0);
+  // Durchscheinen: Licht „blutet“ rötlich über die Schattengrenze
+  float wrapL = clamp((nl + 0.45) / 1.45, 0.0, 1.0);
+  vec3 sss = vec3(1.0, 0.45, 0.32) * (wrapL - dif) * 0.4 * skin;
+  float fill = clamp(dot(n, L2) * 0.6 + 0.4, 0.0, 1.0);
+  vec3 sky = mix(vec3(0.62, 0.56, 0.52), vec3(0.95, 0.98, 1.05), 0.5 + 0.5 * n.y); // Himmel / warmer Boden
   float ao = vAO;
-  vec3 col = base * (0.13 + 0.62 * dif + 0.12 * wrap + 0.15 * fill + 0.13 * sky) * (0.35 + 0.65 * ao);
-  col += vec3(spec + rim) * ao;
-  frag = vec4(col, 1.0);
+  vec3 light = vec3(0.68 * dif) + sss + 0.17 * fill * vec3(0.95, 0.97, 1.0) + 0.26 * sky;
+  vec3 col = base * light * (0.38 + 0.62 * ao);
+  // Glanz: breiter Schimmer + feiner Glanzpunkt (Haut), matter Stoff
+  vec3 hv = normalize(L1 + v);
+  float nh = clamp(dot(n, hv), 0.0, 1.0);
+  float fres = pow(1.0 - clamp(dot(n, v), 0.0, 1.0), 4.0);
+  float spec = (pow(nh, 18.0) * 0.07 + pow(nh, 70.0 * gloss) * 0.12 * gloss) * (0.35 + 0.65 * skin) * (0.85 + 0.3 * mott) * (1.0 - 0.7 * cloth);
+  float rim = fres * mix(0.1, 0.22, skin);
+  col += (vec3(spec) + rim * vec3(0.95, 0.97, 1.0)) * ao;
+  frag = vec4(col, alpha);
 }`;
 const FLOOR_VS = `#version 300 es
 in vec2 aXZ;
@@ -86,6 +136,33 @@ uniform vec3 uColor;
 in vec3 vN; in vec3 vP;
 out vec4 frag;
 void main() { float f = abs(dot(normalize(vN), normalize(-vP))); frag = vec4(uColor, 0.18 + 0.32 * (1.0 - f)); }`;
+
+// Requisiten (Stange, Band): Röhre von uA nach uB mit Radius uR
+const PROP_VS = `#version 300 es
+in vec3 aPos;
+uniform mat4 uView, uProj;
+uniform vec3 uA, uB; uniform float uR;
+out vec3 vN; out vec3 vP;
+void main() {
+  vec3 ax = uB - uA; vec3 d = normalize(ax);
+  vec3 u = normalize(cross(d, abs(d.y) < 0.9 ? vec3(0.0, 1.0, 0.0) : vec3(1.0, 0.0, 0.0)));
+  vec3 v = cross(d, u);
+  vec3 n = u * aPos.x + v * aPos.y;
+  vec4 vp = uView * vec4(uA + ax * aPos.z + n * uR, 1.0);
+  vP = vp.xyz; vN = mat3(uView) * n; gl_Position = uProj * vp;
+}`;
+const PROP_FS = `#version 300 es
+precision highp float;
+uniform vec3 uColor;
+in vec3 vN; in vec3 vP;
+out vec4 frag;
+void main() {
+  vec3 n = normalize(vN), e = normalize(-vP);
+  float l = max(dot(n, normalize(vec3(0.3, 0.6, 0.75))), 0.0);
+  float sp = pow(max(dot(reflect(-normalize(vec3(0.3, 0.6, 0.75)), n), e), 0.0), 24.0);
+  frag = vec4(uColor * (0.42 + 0.62 * l) + vec3(0.35 * sp), 1.0);
+}`;
+const PROP_COL = { bar: [0.47, 0.51, 0.57], band: [1.0, 0.52, 0.11] };
 
 // ---------- Initialisierung ----------
 // Gemeinsamer Zustand: erzeugte Netze (Rohdaten) und Wartende
@@ -132,13 +209,25 @@ export function makeRenderer(canvas, { preserve = false } = {}) {
     const ja = gl.getAttribLocation(joint, 'aPos'); gl.enableVertexAttribArray(ja); gl.vertexAttribPointer(ja, 3, gl.FLOAT, false, 0, 0);
     const jib = gl.createBuffer(); gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, jib); gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, new Uint16Array(si), gl.STATIC_DRAW);
     gl.bindVertexArray(null);
+    // Röhre für Requisiten
+    const prop = prog(PROP_VS, PROP_FS);
+    const cp = [], ci = [];
+    for (let j = 0; j <= 16; j++) for (const t of [0, 1]) { const a = (j / 16) * Math.PI * 2; cp.push(Math.cos(a), Math.sin(a), t); }
+    for (let j = 0; j < 16; j++) { const a = j * 2; ci.push(a, a + 1, a + 2, a + 1, a + 3, a + 2); }
+    const pvao = gl.createVertexArray();
+    gl.bindVertexArray(pvao);
+    const pvb = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, pvb); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(cp), gl.STATIC_DRAW);
+    const pa = gl.getAttribLocation(prop, 'aPos'); gl.enableVertexAttribArray(pa); gl.vertexAttribPointer(pa, 3, gl.FLOAT, false, 0, 0);
+    const pib = gl.createBuffer(); gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, pib); gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, new Uint16Array(ci), gl.STATIC_DRAW);
+    gl.bindVertexArray(null);
     gl.useProgram(body);
-    const UB = loc(body, ['uBones', 'uView', 'uProj', 'uCol']);
+    const UB = loc(body, ['uQr', 'uQd', 'uView', 'uProj', 'uCol', 'uMode', 'uTex', 'uCloth']);
     gl.uniform3fv(UB.uCol, new Float32Array([0.80, 0.81, 0.84, 0.16, 0.17, 0.20, 0.25, 0.19, 0.15, 0.09, 0.09, 0.10, 0.88, 0.29, 0.22, 0.95, 0.56, 0.24]));
     return {
       gl, canvas, body, floor, joint, UB,
       UF: loc(floor, ['uView', 'uProj', 'uFloor', 'uMat', 'uShadow']),
       UJ: loc(joint, ['uView', 'uProj', 'uJ', 'uColor']),
+      prop, UP: loc(prop, ['uView', 'uProj', 'uA', 'uB', 'uR', 'uColor']), pvao, pcount: ci.length,
       fvao, fvb, jvao, jcount: si.length,
       meshes: {},
     };
@@ -170,6 +259,7 @@ function uploadMesh(inst, gender) {
   if (inst.meshes[gender]) return inst.meshes[gender];
   const d = meshData[gender];
   if (!d) return null;
+  if (d.human) return uploadHuman(inst, gender, d);
   const { gl, body } = inst;
   const vao = gl.createVertexArray();
   gl.bindVertexArray(vao);
@@ -196,6 +286,55 @@ function uploadMesh(inst, gender) {
   return inst.meshes[gender];
 }
 
+// Realistisches Modell: je Schicht (Haut, Augen, Brauen, Wimpern, Haare) ein Netz mit Textur
+function uploadHuman(inst, gender, d) {
+  const { gl, body } = inst;
+  const parts = d.layers.map((L) => {
+    const vao = gl.createVertexArray();
+    gl.bindVertexArray(vao);
+    const attr = (name, data, size, type = gl.FLOAT, normalized = false, usage = gl.STATIC_DRAW) => {
+      const l = gl.getAttribLocation(body, name);
+      const b = gl.createBuffer();
+      gl.bindBuffer(gl.ARRAY_BUFFER, b);
+      gl.bufferData(gl.ARRAY_BUFFER, data, usage);
+      if (l >= 0) { gl.enableVertexAttribArray(l); gl.vertexAttribPointer(l, size, type, normalized, 0, 0); }
+      return b;
+    };
+    attr('aPos', L.P, 3); attr('aNrm', L.N, 3); attr('aUV', L.UV, 2);
+    attr('aBI', L.BI, 4, gl.UNSIGNED_BYTE, false); attr('aBW', L.BW, 4, gl.UNSIGNED_BYTE, true);
+    const nv = L.P.length / 3;
+    let hlBuf = null, hl = null;
+    if (L.name === 'skin') {
+      attr('aAO', L.AO, 1); attr('aCloth', L.CLOTH, 1);
+      hl = new Float32Array(nv * 2);
+      hlBuf = attr('aHL', hl, 2, gl.FLOAT, false, gl.DYNAMIC_DRAW);
+    }
+    const ib = gl.createBuffer();
+    gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, ib);
+    gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, L.I, gl.STATIC_DRAW);
+    gl.bindVertexArray(null);
+    // Textur
+    const tex = gl.createTexture();
+    gl.bindTexture(gl.TEXTURE_2D, tex);
+    gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, true);
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, d.images[L.tex]);
+    gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false);
+    gl.generateMipmap(gl.TEXTURE_2D);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+    const mode = L.name === 'skin' ? 1 : L.name === 'eye' ? 2 : 3;
+    return { name: L.name, vao, count: L.I.length, itype: L.I instanceof Uint32Array ? gl.UNSIGNED_INT : gl.UNSIGNED_SHORT, tex, mode, hlBuf, hl, L };
+  });
+  const skin = parts.find((q) => q.name === 'skin');
+  // Reihenfolge: undurchsichtig zuerst, dann Brauen/Wimpern, zuletzt Haare
+  const order = ['skin', 'eye', 'brow', 'lash', 'hair'];
+  parts.sort((a, b) => order.indexOf(a.name) - order.indexOf(b.name));
+  inst.meshes[gender] = { human: true, parts, musKeys: d.musKeys, rest: d.rest, hlKey: null, hl: skin.hl, hlBuf: skin.hlBuf, d: { MUS: skin.L.MUS, MUSW: skin.L.MUSW, HLA: null, I: skin.L.I } };
+  return inst.meshes[gender];
+}
+
 // ---------- Knochen-Rahmen ----------
 function frameFrom(o, b, anRef) {
   let u = sub(b, o);
@@ -207,7 +346,41 @@ function frameFrom(o, b, anRef) {
   return { o, x, y: u, z: an };
 }
 
-export function boneFrames(model) {
+const smooth = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
+
+// Hand: folgt sonst dem Unterarm. Stützt sie sich auf den Boden (Handgelenk tief, Unterarm abwärts),
+// legt sie sich flach hin – Handfläche nach unten, Finger in Blickrichtung des Rumpfes.
+// rest: Ruhe-Rahmen (für die Lage der Handfläche im Knochen); ohne rest = Ruhepose.
+function handFrame(model, s, fa, rest) {
+  const { J } = model;
+  const o = J['wr' + s];
+  const base = { o, x: fa.x, y: fa.y, z: fa.z };
+  if (!rest || model.mode === 'top') return base;
+  const t = (1 - smooth(9, 16, o[1])) * smooth(0.35, 0.7, -fa.y[1]);
+  if (t <= 0) return base;
+  // Handfläche im Ruhe-Rahmen: zeigt zur Körpermitte (MakeHuman-A-Pose)
+  const r = rest['hd' + s];
+  let m = sub(rest.tU.o, r.o);
+  m = norm(sub(m, mul(r.y, dot(m, r.y))));
+  const a = dot(m, r.x), c = dot(m, r.z);
+  const p0 = add(mul(fa.x, a), mul(fa.z, c));
+  // Fingerrichtung: waagerechte Rumpfrichtung, sonst waagerechter Unterarm, sonst Bauchseite
+  const flat = (v) => [v[0], 0, v[2]];
+  let d = flat(sub(J.sc, J.hip));
+  if (len(d) < 0.3 * len(sub(J.sc, J.hip))) d = len(flat(fa.y)) > 0.2 ? flat(fa.y) : flat(model.F.torso.an);
+  d = norm(d);
+  const y = norm(add(mul(fa.y, 1 - t), mul(d, t)));
+  let q = add(mul(p0, 1 - t), mul([0, -1, 0], t));
+  q = norm(sub(q, mul(y, dot(q, y))));
+  const w = cross(y, q);
+  const n = Math.hypot(a, c) || 1;
+  const an = a / n, cn = c / n;
+  // Handfläche auf den Boden: Gelenkmitte liegt flach etwa 3,5 cm hoch (höchstens 4 cm absenken)
+  const drop = t * Math.min(4, Math.max(0, o[1] - 3.5));
+  return { o: [o[0], o[1] - drop, o[2]], y, x: add(mul(q, an), mul(w, cn)), z: sub(mul(q, cn), mul(w, an)) };
+}
+
+export function boneFrames(model, rest = null) {
   const { J, F } = model;
   const sp = (t) => { const u = 1 - t; return [0, 1, 2].map((i) => u * u * J.hip[i] + 2 * u * t * J.ctrl[i] + t * t * J.sc[i]); };
   const mid = sp(0.5);
@@ -219,6 +392,7 @@ export function boneFrames(model) {
   for (const s of ['N', 'F']) {
     fr['ua' + s] = frameFrom(J['so' + s], J['el' + s], F['ua' + s].an);
     fr['fa' + s] = frameFrom(J['el' + s], J['wr' + s], F['fa' + s].an);
+    fr['hd' + s] = handFrame(model, s, fr['fa' + s], rest);
     fr['th' + s] = frameFrom(J['hip' + s], J['kn' + s], F['th' + s].an);
     fr['sh' + s] = frameFrom(J['kn' + s], J['an' + s], F['sh' + s].an);
     const Ft = F['ft' + s], Sh = F['sh' + s];
@@ -249,9 +423,30 @@ function boneMatrix(cur, rest) {
   return m;
 }
 
+// Starre 4×4-Matrix → Dual-Quaternion [Rotation (x,y,z,w), Dualteil]
+function dualQuat(m) {
+  const r00 = m[0], r10 = m[1], r20 = m[2], r01 = m[4], r11 = m[5], r21 = m[6], r02 = m[8], r12 = m[9], r22 = m[10];
+  const tr = r00 + r11 + r22;
+  let x, y, z, w;
+  if (tr > 0) { const S = Math.sqrt(tr + 1) * 2; w = 0.25 * S; x = (r21 - r12) / S; y = (r02 - r20) / S; z = (r10 - r01) / S; }
+  else if (r00 > r11 && r00 > r22) { const S = Math.sqrt(1 + r00 - r11 - r22) * 2; w = (r21 - r12) / S; x = 0.25 * S; y = (r01 + r10) / S; z = (r02 + r20) / S; }
+  else if (r11 > r22) { const S = Math.sqrt(1 + r11 - r00 - r22) * 2; w = (r02 - r20) / S; x = (r01 + r10) / S; y = 0.25 * S; z = (r12 + r21) / S; }
+  else { const S = Math.sqrt(1 + r22 - r00 - r11) * 2; w = (r10 - r01) / S; x = (r02 + r20) / S; y = (r12 + r21) / S; z = 0.25 * S; }
+  const l = Math.hypot(x, y, z, w); x /= l; y /= l; z /= l; w /= l;
+  const tx = m[12], ty = m[13], tz = m[14];
+  // Dualteil = ½ · (t, 0) · q
+  const d = [
+    0.5 * (tx * w + ty * z - tz * y),
+    0.5 * (-tx * z + ty * w + tz * x),
+    0.5 * (tx * y - ty * x + tz * w),
+    -0.5 * (tx * x + ty * y + tz * z),
+  ];
+  return [[x, y, z, w], d];
+}
+
 // ---------- Netz erzeugen (einmal je Figur, im Hintergrund) ----------
 // Netz-Version: erhöhen, wenn sich das Körpermodell ändert (alter Gerätespeicher wird dann ignoriert)
-const MESH_VERSION = 12;
+const MESH_VERSION = 19;
 const idb = () => new Promise((res, rej) => {
   const rq = indexedDB.open('movedaily-mesh', 1);
   rq.onupgradeneeded = () => rq.result.createObjectStore('mesh');
@@ -278,19 +473,65 @@ export function ensureMesh(gender, restModel) {
     pending[gender] = false;
     for (const fn of listeners) fn(gender);
   };
+  // 0. realistisches Modell (MakeHuman, CC0); nur wenn es fehlt: selbst erzeugtes Netz
+  const rm = restModel;
+  loadHuman(gender, rm, boneFrames(rm))
+    .then(async (data) => {
+      const names = [...new Set(data.layers.map((l) => l.tex))];
+      const imgs = await Promise.all(names.map((n) => new Promise((res, rej) => {
+        const im = new Image();
+        im.onload = () => res(im); im.onerror = rej;
+        im.src = data.base + n;
+      })));
+      data.images = Object.fromEntries(names.map((n, i) => [n, imgs[i]]));
+      done(data);
+    })
+    .catch((e) => { console.warn('Realistisches Modell nicht verfügbar, nutze Ersatznetz', e); fallback(); });
+  return null;
+  function fallback() {
   // 1. schneller Weg: auf dem Gerät gespeichertes Netz
   loadCached(key).then((cached) => {
     if (cached && cached.P) { done(cached); return; }
     generateMesh(gender, restModel, (data) => { done(data); saveCached(key, data); });
   });
-  return null;
+  }
+}
+
+// Gelenke für weiche Übergänge der Knochengewichte: Punkt p, Richtung d (zum Kindknochen),
+// Übergangsbreite w (± cm) und Reichweite R
+function restJoints(m) {
+  const J = m.J, bi = (b) => BONES.indexOf(b);
+  const dir = (a, b) => norm(sub(J[b], J[a]));
+  const out = [];
+  const nd = dir('sc', 'head');
+  out.push({ parent: bi('tU'), child: bi('head'), p: add(J.sc, mul(nd, 2.5)), d: nd, w: 2.5, R: 9 });
+  for (const s of ['N', 'F']) {
+    out.push({ parent: bi('tU'), child: bi('ua' + s), p: J['so' + s], d: dir('so' + s, 'el' + s), w: 3.5, R: 9 });
+    out.push({ parent: bi('ua' + s), child: bi('fa' + s), p: J['el' + s], d: dir('el' + s, 'wr' + s), w: 2.6, R: 7 });
+    out.push({ parent: bi('tL'), child: bi('th' + s), p: J['hip' + s], d: dir('hip' + s, 'kn' + s), w: 6, R: 14 });
+    out.push({ parent: bi('th' + s), child: bi('sh' + s), p: J['kn' + s], d: dir('kn' + s, 'an' + s), w: 3.2, R: 8 });
+    out.push({ parent: bi('sh' + s), child: bi('ft' + s), p: J['an' + s], d: dir('kn' + s, 'an' + s), w: 1.6, R: 6 });
+  }
+  return out;
 }
 
 // 2. Netz im Hintergrund (Web Worker) berechnen
 function generateMesh(gender, restModel, cb) {
   const { prims } = buildPrims(restModel, null, gender, { mesh: true });
   const musKeys = [...new Set(prims.filter((p) => p.mus).map((p) => p.mus + '|' + (p.side || '')))];
-  const plain = prims.map((p) => ({ a: p.a, b: p.b, r1: p.r1, r2: p.r2, mat: p.mat, k: p.k, bone: p.bone, mus: p.mus, side: p.side, chain: !!p.chain }));
+  const plain = (p, shrink = 0) => ({ a: p.a, b: p.b, r1: p.r1 - shrink, r2: p.r2 - shrink, mat: p.mat, k: p.k, bone: p.bone, mus: p.mus, side: p.side, chain: !!p.chain, neg: !!p.neg });
+  // Grobes Körpernetz + feine Teilnetze (Kopf, Hände, Füße). Übergangsformen (shared) liegen im feinen
+  // Teil etwas dünner, damit sie unsichtbar im Körpernetz stecken.
+  const partNames = [...new Set(prims.map((p) => p.part).filter((n) => n && n !== 'body'))];
+  const parts = [{ voxel: 0.95, prims: prims.filter((p) => !p.part || p.part === 'body').map((p) => plain(p)) }];
+  for (const name of partNames) {
+    const i0 = prims.findIndex((p) => p.part === name);
+    // Übergangsformen direkt vor dem Teil (gleiche Gliedmaße)
+    let j = i0;
+    while (j > 0 && prims[j - 1].shared) j--;
+    const shared = prims.slice(j, i0).map((p) => plain(p, 0.35));
+    parts.push({ voxel: 0.42, prims: [...shared, ...prims.filter((p) => p.part === name).map((p) => plain(p))] });
+  }
   const rest = boneFrames(restModel);
   const worker = new Worker(new URL('./meshgen.js', import.meta.url));
   worker.onmessage = (ev) => {
@@ -298,7 +539,7 @@ function generateMesh(gender, restModel, cb) {
     cb({ ...ev.data, musKeys, rest });
   };
   worker.onerror = (e) => { console.warn('Netz-Erzeugung fehlgeschlagen', e); pending[gender] = false; };
-  worker.postMessage({ prims: plain, hip: restModel.J.hip, sc: restModel.J.sc, voxel: 0.95, musKeys });
+  worker.postMessage({ parts, hip: restModel.J.hip, sc: restModel.J.sc, musKeys, joints: restJoints(restModel) });
   return null;
 }
 
@@ -353,7 +594,7 @@ function updateHighlight(gl, mesh, target) {
       const id = MUS[v];
       if (id < 0) continue;
       const s = st[id];
-      if (s) hl[v * 2 + s - 1] = MUSW[v] * HLA[v];
+      if (s) hl[v * 2 + s - 1] = MUSW[v] * (HLA ? HLA[v] : 1);
     }
   }
   if (st.some((x) => x)) smoothHL(hl, mesh.d.I, 2);
@@ -410,15 +651,51 @@ export function renderSkinned(view, model, target, gender, w, h, mirror = false,
   gl.disable(gl.BLEND);
   gl.enable(gl.DEPTH_TEST);
   gl.useProgram(r.body);
-  const cur = boneFrames(model);
-  const mats = new Float32Array(16 * BONES.length);
-  BONES.forEach((b, i) => mats.set(boneMatrix(cur[b], mesh.rest[b]), i * 16));
-  gl.uniformMatrix4fv(r.UB.uBones, false, mats);
+  const cur = boneFrames(model, mesh.rest);
+  const qr = new Float32Array(4 * BONES.length), qd = new Float32Array(4 * BONES.length);
+  BONES.forEach((b, i) => { const [a, d] = dualQuat(boneMatrix(cur[b], mesh.rest[b])); qr.set(a, i * 4); qd.set(d, i * 4); });
+  gl.uniform4fv(r.UB.uQr, qr);
+  gl.uniform4fv(r.UB.uQd, qd);
   gl.uniformMatrix4fv(r.UB.uView, false, VM);
   gl.uniformMatrix4fv(r.UB.uProj, false, PM);
   updateHighlight(gl, mesh, target);
-  gl.bindVertexArray(mesh.vao);
-  gl.drawElements(gl.TRIANGLES, mesh.count, gl.UNSIGNED_INT, 0);
+  if (mesh.human) {
+    gl.uniform3fv(r.UB.uCloth, gender === 'f' ? [0.17, 0.2, 0.27] : [0.13, 0.14, 0.17]);
+    gl.uniform1i(r.UB.uTex, 0);
+    gl.activeTexture(gl.TEXTURE0);
+    const loc = (n) => gl.getAttribLocation(r.body, n);
+    for (const q of mesh.parts) {
+      gl.bindVertexArray(q.vao);
+      if (q.name !== 'skin') { // nicht belegte Eingänge: feste Werte
+        gl.vertexAttrib2f(loc('aHL'), 0, 0); gl.vertexAttrib1f(loc('aAO'), 1); gl.vertexAttrib1f(loc('aCloth'), -1);
+      }
+      gl.vertexAttrib3f(loc('aCol'), 1, 1, 1);
+      gl.uniform1i(r.UB.uMode, q.mode);
+      gl.bindTexture(gl.TEXTURE_2D, q.tex);
+      if (q.mode === 3) { gl.enable(gl.BLEND); gl.blendFuncSeparate(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA, gl.ONE, gl.ONE_MINUS_SRC_ALPHA); gl.disable(gl.CULL_FACE); }
+      gl.drawElements(gl.TRIANGLES, q.count, q.itype, 0);
+      if (q.mode === 3) gl.disable(gl.BLEND);
+    }
+  } else {
+    gl.uniform1i(r.UB.uMode, 0);
+    gl.vertexAttrib2f(gl.getAttribLocation(r.body, 'aUV'), 0, 0);
+    gl.vertexAttrib1f(gl.getAttribLocation(r.body, 'aCloth'), -1);
+    gl.bindVertexArray(mesh.vao);
+    gl.drawElements(gl.TRIANGLES, mesh.count, gl.UNSIGNED_INT, 0);
+  }
+
+  // Requisiten
+  if (model.props?.length) {
+    gl.useProgram(r.prop);
+    gl.uniformMatrix4fv(r.UP.uView, false, VM);
+    gl.uniformMatrix4fv(r.UP.uProj, false, PM);
+    gl.bindVertexArray(r.pvao);
+    for (const pr of model.props) {
+      gl.uniform3fv(r.UP.uA, pr.a); gl.uniform3fv(r.UP.uB, pr.b); gl.uniform1f(r.UP.uR, pr.r);
+      gl.uniform3fv(r.UP.uColor, PROP_COL[pr.col] || PROP_COL.bar);
+      gl.drawElements(gl.TRIANGLES, r.pcount, gl.UNSIGNED_SHORT, 0);
+    }
+  }
 
   // Gelenke
   const js = model.joints || [];

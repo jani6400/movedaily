@@ -6,8 +6,9 @@ import { createFigure, setFigureGender } from './figure3d.js';
 import { store, dateKey } from './storage.js';
 import { generate, dailyWorkout, swapItem, singleWorkout, DURATIONS, FOCI } from './generator.js';
 import { startPlayer, estimateText } from './player.js';
-import { unlockAudio, speak, voiceAvailable, germanVoices, genderOf, currentVoice, preview as previewSounds } from './signals.js';
+import { unlockAudio, speak, voiceAvailable, germanVoices, currentVoice, preview as previewSounds } from './signals.js';
 import { h, icon, toast, confirmDialog, sheet, CAT_ICON, countUp } from './ui.js';
+import { MEDITATIONS, MED_FOCI, ytUrl, ytThumb } from './meditations.js';
 
 setFigureGender(store.settings.figure);
 
@@ -103,9 +104,9 @@ function render() {
   cleanupView = null;
   view.replaceChildren();
   window.scrollTo(0, 0);
-  const fn = { '': homeView, library: libraryView, history: historyView, settings: settingsView, preview: previewView }[route] || homeView;
+  const fn = { '': homeView, library: libraryView, history: historyView, settings: settingsView, preview: previewView, meditation: meditationView }[route] || homeView;
   fn();
-  const activeRoute = route === 'preview' || route === 'workout' ? '' : route;
+  const activeRoute = route === 'preview' || route === 'workout' || route === 'meditation' ? '' : route;
   // Tab-Leiste einmal aufbauen, danach nur Zustand ändern → Markierung gleitet
   if (!nav.childElementCount) {
     nav.append(h('span', { class: 'tab-pill', 'aria-hidden': 'true' }), ...TABS.map((t) => h('a', { href: '#/' + t.route, class: 'tab', 'data-route': t.route }, [icon(t.icon), h('span', {}, t.label)])));
@@ -165,13 +166,20 @@ function homeView() {
     class: `focus-card f-${key}` + (key === focus ? ' on' : ''),
     role: 'radio',
     'aria-checked': String(key === focus),
-    onclick: () => { focus = key; store.setSetting('lastFocus', key); drawFocus(); },
+    onclick: () => { focus = key; store.setSetting('lastFocus', key); drawFocus(); drawStart(); },
   }, [
     h('span', { class: `focus-ico cat-${key}` }, icon(CAT_ICON[key])),
     h('span', { class: 'focus-txt' }, [h('b', {}, f.label), h('small', {}, f.desc)]),
     h('span', { class: 'focus-check', 'aria-hidden': 'true' }, key === focus ? icon('check') : null),
   ])));
   drawFocus();
+  // Meditation: statt eines Workouts die passenden Videos zeigen
+  const startBtn = h('button', { class: 'btn tinted big', onclick: () => {
+    if (focus === 'meditation') go('meditation');
+    else { currentWorkout = generate({ minutes, focus }); go('preview'); }
+  } });
+  const drawStart = () => startBtn.replaceChildren(...(focus === 'meditation' ? [icon('lotus'), 'Meditationen anzeigen'] : [icon('shuffle'), 'Workout erstellen']));
+  drawStart();
 
   view.append(
     h('header', { class: 'large-title home-head' }, [
@@ -199,10 +207,39 @@ function homeView() {
       segmented(DURATIONS, minutes, 'Dauer in Minuten', (v) => { minutes = v; store.setSetting('lastMinutes', v); }, (v) => `${v} Min`),
       h('p', { class: 'field-label' }, 'Fokus'),
       focusList,
-      h('button', {
-        class: 'btn tinted big',
-        onclick: () => { currentWorkout = generate({ minutes, focus }); go('preview'); },
-      }, [icon('shuffle'), 'Workout erstellen']),
+      startBtn,
+    ]),
+  );
+}
+
+// ---------- Meditation ----------
+function meditationView() {
+  let minutes = DURATIONS.includes(store.settings.lastMinutes) ? store.settings.lastMinutes : 10;
+  const list = h('div', { class: 'med-list' });
+  const draw = () => list.replaceChildren(...(MEDITATIONS[minutes] || []).map((m) => h('a', {
+    class: 'med-card', href: ytUrl(m.id), target: '_blank', rel: 'noopener', 'aria-label': `${m.title}, ${m.channel}, ${m.len} Minuten, auf YouTube öffnen`,
+  }, [
+    h('span', { class: 'med-thumb' }, [
+      h('img', { src: ytThumb(m.id), alt: '', loading: 'lazy', decoding: 'async', width: 320, height: 180 }),
+      h('span', { class: 'med-len' }, m.len),
+      h('span', { class: 'med-play', 'aria-hidden': 'true' }, icon('play')),
+    ]),
+    h('span', { class: 'med-txt' }, [
+      h('span', { class: 'med-tags' }, [h('span', { class: 'med-focus cat-meditation' }, MED_FOCI[m.focus]), h('span', { class: 'med-lang', title: m.lang === 'en' ? 'Englisch' : 'Deutsch' }, m.lang === 'en' ? 'EN' : 'DE')]),
+      h('b', {}, m.title),
+      h('span', { class: 'secondary' }, `${m.channel} · ${m.views} Aufrufe`),
+    ]),
+    h('span', { class: 'med-ext', 'aria-hidden': 'true' }, icon('external')),
+  ])));
+  draw();
+  view.append(
+    navBar('Meditation', () => (history.length > 1 ? history.back() : go(''))),
+    h('p', { class: 'secondary' }, 'Geführte Meditationen – je Länge drei deutsche und drei englische Videos mit unterschiedlichem Schwerpunkt.'),
+    h('section', { class: 'section' }, [
+      h('p', { class: 'field-label' }, 'Länge'),
+      segmented(DURATIONS, minutes, 'Länge in Minuten', (v) => { minutes = v; store.setSetting('lastMinutes', v); draw(); }, (v) => `${v} Min`),
+      list,
+      h('p', { class: 'foot' }, 'Die Videos öffnen sich auf YouTube und brauchen eine Internetverbindung. Inhalte stammen von den jeweiligen Kanälen.'),
     ]),
   );
 }
@@ -416,12 +453,12 @@ function voiceRow() {
   const fill = () => {
     const vs = germanVoices();
     const auto = currentVoice();
-    const label = (v) => `${v.name.replace(/^Microsoft |\s*-\s*German.*$|\s*\(.*?\)/g, '')}${genderOf(v) === 'male' ? ' ♂' : genderOf(v) === 'female' ? ' ♀' : ''}`;
+    const label = (v) => v.name.replace(/^Microsoft |\s*-\s*German.*$|\s*\(.*?\)/g, '');
     select.replaceChildren(
       h('option', { value: '' }, `Automatisch${auto && !store.settings.voiceName ? ` (${label(auto)})` : ''}`),
       ...vs.map((v) => h('option', { value: v.name, selected: v.name === store.settings.voiceName }, label(v))),
     );
-    if (!vs.length) select.append(h('option', { disabled: true }, 'Keine deutsche Stimme gefunden'));
+    if (!vs.length) select.append(h('option', { disabled: true }, 'Keine männliche deutsche Stimme gefunden'));
   };
   fill();
   speechSynthesis.addEventListener?.('voiceschanged', fill);
@@ -430,7 +467,7 @@ function voiceRow() {
     unlockAudio();
     speak('Hallo! So klinge ich als deine Trainingsstimme.');
   });
-  return h('label', { class: 'row' }, [h('div', { class: 'row-txt' }, [h('span', {}, 'Stimme'), h('span', { class: 'secondary small' }, '♂ = männlich')]), select]);
+  return h('label', { class: 'row' }, [h('div', { class: 'row-txt' }, [h('span', {}, 'Stimme'), h('span', { class: 'secondary small' }, 'nur männliche Stimmen')]), select]);
 }
 
 let installEvent = null;
@@ -470,11 +507,11 @@ function settingsView() {
       voiceAvailable() ? toggle('voice', 'Sprachansage', 'Sagt die nächste Übung an') : null,
       voiceAvailable() ? voiceRow() : null,
       voiceAvailable() ? action('Ansage testen', () => { unlockAudio(); speak('Als Nächstes: Taube. Vierzig Sekunden pro Seite. Atme ruhig in die Dehnung.'); }) : null,
-    ], 'Welche Stimmen es gibt, hängt vom Gerät ab. Auf dem iPhone klingen „Erweitert“- oder „Premium“-Stimmen am natürlichsten: Einstellungen › Bedienungshilfen › Gesprochene Inhalte › Stimmen › Deutsch, z. B. „Markus“ oder „Yannick“ laden.'),
+    ], 'Die Ansage nutzt nur männliche Stimmen – ist keine installiert, bleibt sie stumm. Welche Stimmen es gibt, hängt vom Gerät ab. Auf dem iPhone klingen „Erweitert“- oder „Premium“-Stimmen am natürlichsten: Einstellungen › Bedienungshilfen › Gesprochene Inhalte › Stimmen › Deutsch, z. B. „Markus“ oder „Yannick“ laden.'),
     group('Workouts', [
       toggle('wall', 'Übungen mit Wand', 'z. B. Wall Sit oder Couch Stretch'),
       choice('rest', 'Vorbereitung zwischen Übungen', [5, 10, 15, 20], 's'),
-      choice('dailyMinutes', 'Länge des Workouts des Tages', [3, 5, 10, 15], 'Min'),
+      choice('dailyMinutes', 'Länge des Workouts des Tages', [5, 10, 15, 20, 30], 'Min'),
     ]),
     standalone ? null : group('App installieren', [
       installEvent
@@ -491,7 +528,7 @@ function settingsView() {
         if (await confirmDialog('Alle Daten löschen?', 'Verlauf, Serie, Favoriten und Einstellungen werden endgültig gelöscht.', 'Löschen', 'Abbrechen', { destructive: true })) { store.resetAll(); render(); toast('Alle Daten gelöscht'); }
       }, 'destructive'),
     ], `${store.state.favorites.length} Favoriten, ${store.state.hidden.length} ausgeblendet. Alles bleibt nur auf diesem Gerät gespeichert.`),
-    h('p', { class: 'foot' }, 'Die Übungen ersetzen keine ärztliche oder physiotherapeutische Beratung. Bei Schmerzen abbrechen. · Version 2.2'),
+    h('p', { class: 'foot' }, 'Die Übungen ersetzen keine ärztliche oder physiotherapeutische Beratung. Bei Schmerzen abbrechen. · Version 2.5'),
   );
 }
 

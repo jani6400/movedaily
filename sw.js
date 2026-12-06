@@ -1,6 +1,6 @@
 // Service Worker: macht die App offline nutzbar.
 // Bei jeder Änderung an den Dateien VERSION erhöhen, damit Handys die neue Version laden.
-const VERSION = 'movedaily-v10';
+const VERSION = 'movedaily-v15';
 
 const FILES = [
   './',
@@ -14,11 +14,24 @@ const FILES = [
   './js/body3d.js',
   './js/skin3d.js',
   './js/meshgen.js',
+  './js/humanmodel.js',
   './js/generator.js',
+  './js/meditations.js',
   './js/player.js',
   './js/signals.js',
   './js/storage.js',
   './js/ui.js',
+  // Körpermodell (MakeHuman, CC0) – Netz + Texturen, je Figur ca. 1 MB
+  './models/body-m.bin',
+  './models/body-f.bin',
+  './models/skin-m.webp',
+  './models/skin-f.webp',
+  './models/hair-m.webp',
+  './models/hair-f.webp',
+  './models/eye.webp',
+  './models/brow.webp',
+  './models/brow-m.webp',
+  './models/lash.webp',
   './icons/icon.svg',
   './icons/icon-192.png',
   './icons/icon-512.png',

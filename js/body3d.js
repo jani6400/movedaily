@@ -3,7 +3,7 @@
 // verschmelzen (Signed Distance Field mit Smooth-Union). meshgen.js macht daraus einmalig ein
 // Dreiecksnetz mit natürlichen Muskelrillen, skin3d.js bewegt es über ein Skelett.
 
-const MAT = { skin: 0, cloth: 1, hair: 2, eye: 3, hl: 4, hl2: 5 };
+const MAT = { skin: 0, cloth: 1, hair: 2, eye: 3, hl: 4, hl2: 5, sclera: 6, lip: 7 };
 
 // ---------- Vektorhilfen ----------
 const add = (a, b) => [a[0] + b[0], a[1] + b[1], a[2] + b[2]];
@@ -29,12 +29,17 @@ export function buildPrims(model, target, gender, opts = {}) {
   const group = () => { if (prims.length > gs) groups.push([gs, prims.length]); gs = prims.length; };
   // BONE: Knochen, an dem die Form hängt (für das animierte Netz)
   let BONE = 'torso';
+  // PART: in welchem Netzteil die Form landet. 'body' = grobes Körpernetz, sonst feines Teilnetz
+  // (Kopf, Hände, Füße). SHARED: Form gehört zum Körper und (etwas dünner) auch zum feinen Teil – Übergang.
+  let PART = 'body', SHARED = false;
   let CH = false; // true: Fortsetzung der vorigen Form (Kette, ohne Wulst an der Naht)
   const C = (a, b, r1, r2, mat, k = 2) => {
     const tag = typeof mat === 'object' && mat !== null ? mat : { mat, mus: null, side: null };
-    prims.push({ a, b, r1, r2, mat: tag.mat, k, bone: BONE, mus: tag.mus, side: tag.side, chain: CH });
+    prims.push({ a, b, r1, r2, mat: tag.mat, k, bone: BONE, mus: tag.mus, side: tag.side, chain: CH, part: PART, shared: SHARED });
     CH = false;
   };
+  // Ausschnitt (weich abgezogen), z. B. Augenhöhle oder Mundspalt
+  const CUT = (a, b, r1, r2, k = 0.6) => prims.push({ a, b, r1, r2, mat: MAT.skin, k, bone: BONE, mus: null, side: null, chain: false, neg: true, part: PART, shared: false });
   // Muskel: liefert Material (inkl. Markierung) und merkt sich, welcher Muskel es ist
   const hl = (m, side, fallback) => {
     const hit = (list) => (list || []).some((x) => x.m === m && (!x.side || !side || x.side === side));
@@ -92,7 +97,7 @@ export function buildPrims(model, target, gender, opts = {}) {
   const TS = (t, th, s, p, r) => surf(t, th, s, p - r);
   const TX = (t, x, front, p, r) => surfX(t, x, front, p - r);
 
-  let PS = 1, KS = 1.5; // Überstand- und Weichheitsfaktor (Gliedmaßen: flacher, weicher)
+  let PS = 0.62, KS = 1.9; // Überstand- und Weichheitsfaktor (Gliedmaßen: flacher, weicher)
   const spindle = (Pf, A, B, p, r, rE, mat, k = 1.1, f = 0.45, pA = -0.3, pB = -0.3) => {
     const span = 0.16; // Länge des Muskelbauchs (Anteil der Strecke)
     const f1 = Math.max(0.05, f - span), f2 = Math.min(0.95, f + span);
@@ -143,11 +148,11 @@ export function buildPrims(model, target, gender, opts = {}) {
   }
   { const [L, R, c] = prof(0.165); C(Tat(0.165, c, -L), Tat(0.165, c, L), R + 0.7, R + 0.7, CL, 0.6); } // Hosenbund
   const shW = female ? 10.6 : 12.8;
-  C(Tat(0.96, -1.6, -shW), Tat(0.96, -1.6, shW), female ? 4.6 : 5.4, female ? 4.6 : 5.4, SK, 3.5); // Schultergürtel
+  for (const q of [-1, 1]) C(Tat(0.97, -1.6, 0), Tat(0.935, -1.2, q * shW), female ? 4.8 : 5.6, female ? 3.6 : 4.2, SK, 3.5); // Schultergürtel (zur Seite abfallend)
 
   // Bauch: drei Reihen Sixpack + unterer Bauch
   const absM = hl('abs', null, SK);
-  const abR = 2.2 * Mf, abP = female ? 0.7 : 1.3;
+  const abR = 2.2 * Mf, abP = female ? 0.45 : 0.8;
   for (const s of [-1, 1]) {
     C(TX(0.2, s * 2.7, 1, abP * 0.7, 2.2 * Mf), TX(0.29, s * 2.6, 1, abP * 0.8, 2.2 * Mf), 2.2 * Mf, 2.2 * Mf, absM, 0.5);
     for (const [t, w] of [[0.355, 1], [0.455, 1], [0.552, 0.9]]) {
@@ -160,7 +165,7 @@ export function buildPrims(model, target, gender, opts = {}) {
     spindle(Ts, [0.17, 98], [0.54, 92], 1.0 * Mf, 3.4, 1.6, ob, 1.6, 0.4);
     for (let i = 0; i < 3; i++) { // Sägemuskel: schräge Zacken
       const t = 0.55 + 0.055 * i;
-      C(TS(t + 0.04, 92, s, 0.2, 1.6), TS(t - 0.015, 70, s, 0.5 * Mf, 1.5), 1.6, 1.5, ob, 1.0);
+      C(TS(t + 0.04, 92, s, 0.0, 1.6), TS(t - 0.015, 70, s, 0.25 * Mf, 1.5), 1.6, 1.5, ob, 1.4);
     }
   }
   // Brust
@@ -169,9 +174,9 @@ export function buildPrims(model, target, gender, opts = {}) {
       C(TS(0.67, 18, s, 1.0, 4.2), TS(0.69, 22, s, 2.4, 3.6), 4.2, 3.6, hl('chest', null, CL), 1.4);
     } else {
       const ch = hl('chest', null, SK);
-      C(TS(0.625, 9, s, 2.8, 3.6), TS(0.79, 58, s, 2.4, 3.2), 3.6, 3.2, ch, 0.6); // unterer Rand
-      C(TS(0.715, 7, s, 3.0, 4.0), TS(0.835, 61, s, 2.4, 3.4), 4.0, 3.4, ch, 1.2);
-      C(TS(0.815, 8, s, 2.3, 3.4), TS(0.88, 58, s, 1.9, 3.0), 3.4, 3.0, ch, 1.4); // Schlüsselbeinanteil
+      C(TS(0.625, 9, s, 1.9, 3.6), TS(0.79, 58, s, 1.6, 3.2), 3.6, 3.2, ch, 1.0); // unterer Rand
+      C(TS(0.715, 7, s, 2.0, 4.0), TS(0.835, 61, s, 1.6, 3.4), 4.0, 3.4, ch, 1.8);
+      C(TS(0.815, 8, s, 1.5, 3.4), TS(0.88, 58, s, 1.2, 3.0), 3.4, 3.0, ch, 2.0); // Schlüsselbeinanteil
     }
   }
   if (female) { // Sport-Top: Band um den Brustkorb und Stoff über der Brust
@@ -191,7 +196,7 @@ export function buildPrims(model, target, gender, opts = {}) {
     spindle(Tb, [0.54, 1.2], [0.86, 7.0], 0.8 * Mf, 2.6, 1.4, ub, 1.2, 0.6); // Kapuzenmuskel unten
     spindle(Tb, [0.72, 1.8], [0.99, 4.0], 0.7 * Mf, 3.0, 1.6, ub, 1.2, 0.5); // Kapuzenmuskel Mitte
     spindle((t, x, p, r) => TX(t, s * x, -1, p, r), [-0.02, 3.6], [0.68, 2.8], 1.5 * Mf, 2.5, 1.3, hl('lowerback', null, SK), 1.2, 0.3); // Rückenstrecker
-    C(TS(-0.03, 150, s, 2.4, 6.4), TS(0.1, 145, s, 2.0, 5.8), 6.4, 5.8, hl('glutes', null, CL), 1.4); // Gesäß
+    C(TS(-0.03, 150, s, 1.7, 6.4), TS(0.1, 145, s, 1.4, 5.8), 6.4, 5.8, hl('glutes', null, CL), 2.2); // Gesäß
     C(Tat(0.99, prof(0.92)[1] * 0.5, s * 1.6), Tat(1.0, 2.0, s * (shW + 1.2)), 1.2, 1.1, SK, 0.9); // Schlüsselbein
   }
   for (const s of ['N', 'F']) {
@@ -203,48 +208,92 @@ export function buildPrims(model, target, gender, opts = {}) {
   group();
 
   // ---------- Hals & Kopf ----------
+  // Kopf als eigenes, feines Teilnetz. Maße eines durchschnittlichen Erwachsenenkopfs (cm),
+  // Hat(du, da, dl): du = nach oben (Halsachse), da = nach vorn, dl = zur Seite; Ursprung ≈ Ohrhöhe.
   BONE = 'head';
   const N = F.neck;
   const H = J.head;
-  const Hat = (du, da, dl) => add(add(add(H, mul(N.u, du)), mul(N.an, da)), mul(N.lat, dl));
+  const NO = female ? 2.6 : 3.0; // Kopf sitzt etwas höher als das 2D-Gelenk (sichtbarer Hals)
+  const Hat = (du, da, dl) => add(add(add(H, mul(N.u, du + NO)), mul(N.an, da)), mul(N.lat, dl));
   const neckM = hl('neck', null, SK);
-  const hs = female ? 0.94 : 1;
-  C(Tat(0.97, -0.8, 0), Hat(-4.6, -0.6, 0), female ? 4.6 : 6.0, female ? 4.1 : 5.2, neckM, 2.6); // Hals
-  for (const s of [-1, 1]) C(Hat(-3.0, -1.0, s * 4.0 * hs), Tat(1.0, 3.6, s * 1.2), 1.6, 1.8, neckM, 1.2); // Kopfwender
-  C(Hat(-0.4, -0.6, 0), Hat(2.4, -1.0, 0), 7.4 * hs, 7.8 * hs, SK, 1.8); // Schädel
-  C(Hat(1.2, 3.0, 0), Hat(-3.6, 3.8, 0), 5.5 * hs, 3.6 * hs, SK, 2.4); // Gesicht
+  const hs = female ? 0.95 : 1;
+  const Hs = (du, da, dl) => Hat(du * hs, da * hs, dl * hs);
+  SHARED = true;
+  C(Tat(0.97, -0.8, 0), Hat(-4.6, -0.8, 0), female ? 4.4 : 5.6, female ? 3.9 : 4.9, neckM, 2.6); // Hals
+  for (const s of [-1, 1]) C(Hs(-1.6, -0.6, s * 4.4), Tat(1.0, 3.4, s * 1.4), 1.5, 1.7, neckM, 1.4); // Kopfwender
+  C(Hs(-5.4, 3.8, 0), Tat(1.0, 3.0, 0), female ? 1.4 : 1.8, 1.6, neckM, 1.6); // Kehle / Adamsapfel
+  SHARED = false;
+  PART = 'head';
+  // Schädel: Hirnschädel (eiförmig, hinten länger) und Stirn
+  C(Hs(0.6, -1.4, 0), Hs(3.4, -0.6, 0), 7.3, 7.5, SK, 2.0);
+  C(Hs(4.2, 2.4, 0), Hs(2.8, 2.6, 0), 4.8, 4.8, SK, 2.6); // Stirn
+  // Mittelgesicht und Kiefer
+  C(Hs(0.4, 3.4, 0), Hs(-3.8, 4.0, 0), 4.0, 3.4, SK, 2.4); // Oberkiefer
   for (const s of [-1, 1]) {
-    C(Hat(0.0, 5.0, s * 3.4 * hs), Hat(0.2, 4.4, s * 5.0 * hs), 1.4, 1.2, SK, 1.2); // Wangenknochen
-    C(Hat(-2.0, 0.6, s * 5.0 * hs), Hat(-5.6, 4.6, s * 1.6), female ? 1.6 : 2.0, 1.5, SK, 1.6); // Kiefer
-    C(Hat(0.8, -0.6, s * 7.2 * hs), Hat(-1.9, -0.4, s * 7.2 * hs), 1.4, 1.1, SK, 0.6); // Ohren
-    C(Hat(1.2, 5.9, s * 2.6), Hat(1.2, 5.95, s * 2.6), 0.6, 0.6, MAT.eye, 0.3); // Augen
+    C(Hs(-0.2, 4.6, s * 3.4), Hs(-0.6, 3.2, s * 5.0), 1.7, 1.5, SK, 2.0); // Jochbein / Wange
+    C(Hs(-2.4, 4.6, s * 2.8), Hs(-3.4, 3.4, s * 3.7), 1.6, 1.4, SK, 2.2); // Wange unten
+    C(Hs(-1.0, 0.2, s * 5.2), Hs(-5.8, 1.0, s * (female ? 4.0 : 4.4)), 1.4, female ? 1.3 : 1.6, SK, 2.0); // aufsteigender Kieferast
+    C(Hs(-5.8, 1.0, s * (female ? 4.0 : 4.4)), Hs(-8.0, 5.4, s * 1.6), female ? 1.3 : 1.6, female ? 1.3 : 1.6, SK, 1.8); // Unterkiefer
   }
-  C(Hat(-5.8, 5.0, 0), Hat(-5.6, 5.3, 0), female ? 1.6 : 2.0, 1.8, SK, 1.2); // Kinn
-  C(Hat(1.2, 6.9, 0), Hat(-1.2, 7.9, 0), 0.75, 1.05, SK, 0.7); // Nase
-  C(Hat(2.4, 6.8, -3.2), Hat(2.4, 6.8, 3.2), 1.0, 1.0, SK, 1.0); // Augenbrauenbogen
-  C(Hat(0.8, -2.0, 0), Hat(3.4, -0.2, 0), 7.8 * hs, 8.1 * hs, MAT.hair, 0.4); // Haare
-  if (female) {
-    C(Hat(1.2, -7.6, 0), Hat(1.0, -8.0, 0), 2.6, 2.6, MAT.hair, 0.8);
-    C(Hat(1.0, -8.0, 0), Hat(-5.5, -9.8, 0), 2.5, 1.3, MAT.hair, 0.9); // Pferdeschwanz
+  C(Hs(-7.8, 5.6, 0), Hs(-8.2, 6.2, 0), female ? 1.6 : 2.0, female ? 1.4 : 1.8, SK, 1.6); // Kinn
+  C(Hs(-5.2, 6.0, 0), Hs(-7.0, 6.2, 0), 1.8, 1.7, SK, 1.6); // Kinnwulst unter der Lippe
+  // Augen: Höhlen ausschneiden, dann Augapfel, Iris, Lider
+  C(Hs(2.5, 6.9, -3.6), Hs(2.5, 6.9, 3.6), 1.0, 1.0, SK, 1.8); // Augenbrauenbogen
+  for (const s of [-1, 1]) {
+    CUT(Hs(1.05, 7.3, s * 2.1), Hs(1.05, 7.1, s * 3.9), 0.95, 0.85, 0.8); // Augenhöhle
+    C(Hs(1.0, 6.05, s * 3.0), Hs(1.0, 6.05, s * 3.0), 1.2, 1.2, MAT.sclera, 0.2); // Augapfel
+    C(Hs(1.0, 7.0, s * 2.95), Hs(1.0, 7.12, s * 2.95), 0.5, 0.5, MAT.eye, 0.1); // Iris
+    C(Hs(1.65, 6.3, s * 1.9), Hs(1.75, 6.3, s * 4.0), 0.55, 0.5, SK, 0.5); // Oberlid
+    C(Hs(0.35, 6.3, s * 2.0), Hs(0.4, 6.1, s * 3.9), 0.45, 0.42, SK, 0.5); // Unterlid
+    C(Hs(2.85, 7.2, s * 1.4), Hs(2.95, 6.7, s * 4.4), 0.38, 0.3, MAT.hair, 0.35); // Augenbraue
   }
+  // Nase: Rücken, Spitze, Flügel; Nasenlöcher leicht ausgeschnitten
+  C(Hs(1.8, 7.0, 0), Hs(-2.2, 8.7, 0), 0.75, 0.9, SK, 0.8); // Nasenrücken
+  C(Hs(-2.3, 8.7, 0), Hs(-2.5, 8.6, 0), 1.05, 1.0, SK, 0.6); // Nasenspitze
+  for (const s of [-1, 1]) {
+    C(Hs(-2.4, 7.4, s * 1.35), Hs(-2.7, 7.8, s * 1.1), 0.85, 0.75, SK, 0.6); // Nasenflügel
+  }
+  // Mund: Ober- und Unterlippe, Mundwinkel, Lippenspalt
+  C(Hs(-4.15, 7.0, -2.2), Hs(-4.0, 7.45, 0), 0.3, 0.5, MAT.lip, 0.7); // Oberlippe
+  C(Hs(-4.0, 7.45, 0), Hs(-4.15, 7.0, 2.2), 0.5, 0.3, MAT.lip, 0.7);
+  C(Hs(-4.7, 6.95, -1.8), Hs(-4.75, 7.3, 0), 0.35, 0.58, MAT.lip, 0.7); // Unterlippe
+  C(Hs(-4.75, 7.3, 0), Hs(-4.7, 6.95, 1.8), 0.58, 0.35, MAT.lip, 0.7);
+  C(Hs(-3.3, 7.6, 0), Hs(-3.7, 7.7, 0), 0.5, 0.45, SK, 0.6); // Oberlippenrinne
+  // Ohren: Muschel mit Krempe, innen ausgeschnitten
+  for (const s of [-1, 1]) {
+    C(Hs(2.6, -0.4, s * 6.9), Hs(-1.9, -0.1, s * 7.1), 1.5, 1.0, SK, 0.6); // Ohrmuschel
+    C(Hs(2.4, -1.2, s * 7.4), Hs(-1.4, -0.9, s * 7.6), 0.55, 0.45, SK, 0.4); // Krempe
+    C(Hs(-1.6, 0.2, s * 7.0), Hs(-2.5, 0.3, s * 6.9), 0.75, 0.7, SK, 0.5); // Ohrläppchen
+    CUT(Hs(0.9, -0.2, s * 7.95), Hs(-0.3, 0.1, s * 7.85), 0.65, 0.55, 0.4); // Ohrmuschel innen
+  }
+  // Haare: kurzer Schnitt, Ansatz oberhalb der Stirn, Koteletten
+  if (!female) {
+    C(Hs(3.4, -2.0, 0), Hs(5.0, -1.2, 0), 7.75, 7.45, MAT.hair, 0.5);
+  } else {
+    C(Hs(2.8, -1.7, 0), Hs(4.6, -0.8, 0), 7.95, 7.7, MAT.hair, 0.5);
+    for (const s of [-1, 1]) C(Hs(3.4, 2.2, s * 5.4), Hs(-1.2, 1.2, s * 6.8), 1.6, 1.0, MAT.hair, 0.8); // Seitenhaar
+    C(Hs(2.0, -7.8, 0), Hs(1.4, -8.6, 0), 2.6, 2.6, MAT.hair, 0.8);
+    C(Hs(1.4, -8.6, 0), Hs(-5.5, -10.0, 0), 2.4, 1.2, MAT.hair, 0.9); // Pferdeschwanz
+  }
+  PART = 'body';
   group();
 
   // ---------- Arme ----------
-  PS = 0.7; KS = 2.0;
+  PS = 0.45; KS = 2.4;
   for (const s of ['F', 'N']) {
     const Ua = F['ua' + s], Fa = F['fa' + s];
     const sgn = s === 'N' ? 1 : -1;
     BONE = 'ua' + s;
     const U = limbP(Ua, [[0, 4.9, 0], [0.45, 5.0, 0.3], [1.0, 3.5, 0]], female ? 0.8 : 1);
     const sh = hl('shoulders', s, SK);
-    C(Ua.a, at(Ua, 0.04), female ? 4.0 : 4.8, female ? 4.0 : 4.8, SK, 2.4); // Oberarmkopf
+    C(Ua.a, at(Ua, 0.06), female ? 3.8 : 4.4, female ? 3.8 : 4.4, SK, 2.6); // Oberarmkopf
     U.base(SK, 2.4); // Oberarm
     // Deltamuskel: drei Köpfe, oben rund über dem Gelenk
-    spindle(U, [-0.08, 90], [0.52, 90], 2.5 * Mf, 4.4 * Mf, 1.5, sh, 1.2, 0.3, 1.2, -0.2);
+    spindle(U, [-0.04, 90], [0.52, 90], 1.9 * Mf, 4.4 * Mf, 1.5, sh, 1.4, 0.32, 0.6, -0.2);
     spindle(U, [-0.07, 38], [0.48, 10], 2.0 * Mf, 3.8 * Mf, 1.4, sh, 1.2, 0.32, 0.8, -0.2);
     spindle(U, [-0.07, 142], [0.48, 170], 2.0 * Mf, 3.8 * Mf, 1.4, sh, 1.2, 0.32, 0.8, -0.2);
-    spindle(U, [0.16, 0], [0.94, -5], 2.6 * Mf, 3.3 * Mf, 1.4, SK, 1.1, 0.55); // Bizeps
-    spindle(U, [0.42, 80], [0.92, 55], 1.0 * Mf, 2.1 * Mf, 1.2, SK, 1.0, 0.6); // Armbeuger
+    spindle(U, [0.16, 0], [0.94, -5], 2.6 * Mf, 3.3 * Mf, 1.4, hl('arms', s, SK), 1.1, 0.55); // Bizeps
+    spindle(U, [0.42, 80], [0.92, 55], 1.0 * Mf, 2.1 * Mf, 1.2, hl('arms', s, SK), 1.0, 0.6); // Armbeuger
     spindle(U, [0.06, 200], [0.82, 185], 2.2 * Mf, 3.3 * Mf, 1.4, SK, 1.1, 0.38); // Trizeps (langer Kopf)
     spindle(U, [0.1, 128], [0.68, 160], 2.0 * Mf, 2.9 * Mf, 1.3, SK, 1.1, 0.42); // Trizeps (seitlicher Kopf)
     C(U(0.66, 180, 0.4, 2.2), U(0.94, 180, 0.3, 1.6), 2.2, 1.6, SK, 1.0); // Trizepssehne
@@ -254,16 +303,37 @@ export function buildPrims(model, target, gender, opts = {}) {
     const Fm = limbP(Fa, [[0, 3.8, 0], [0.22, 4.3, 0.2], [0.75, 2.9, 0], [1.0, 2.4, 0]], female ? 0.82 : 1);
     C(Fm(-0.02, 180, 0.6, 1.5), Fm(0.04, 180, 0.4, 1.3), 1.5, 1.3, SK, 1.0); // Ellbogen
     Fm.base(SK, 2.4); // Unterarm
-    spindle(Fm, [-0.12, 75], [0.72, 45], 1.9 * Mf, 3.0 * Mf, 1.2, SK, 1.1, 0.25); // Oberarmspeichenmuskel
-    spindle(Fm, [-0.04, -50], [0.78, -25], 1.9 * Mf, 3.1 * Mf, 1.2, SK, 1.1, 0.28); // Beuger
+    spindle(Fm, [-0.12, 75], [0.72, 45], 1.9 * Mf, 3.0 * Mf, 1.2, hl('arms', s, SK), 1.1, 0.25); // Oberarmspeichenmuskel
+    spindle(Fm, [-0.04, -50], [0.78, -25], 1.9 * Mf, 3.1 * Mf, 1.2, hl('arms', s, SK), 1.1, 0.28); // Beuger
     spindle(Fm, [-0.04, 145], [0.78, 125], 1.5 * Mf, 2.6 * Mf, 1.1, SK, 1.1, 0.28); // Strecker
+    SHARED = true;
+    C(at(Fa, 0.78), at(Fa, 0.99), 2.85 * (female ? 0.82 : 1), 2.4 * (female ? 0.82 : 1), SK, 1.0); // Unterarm-Ende (Übergang)
     C(at(Fa, 0.97, 0, -1.3), at(Fa, 0.97, 0, 1.3), female ? 1.6 : 1.9, female ? 1.6 : 1.9, SK, 1.2); // Handgelenk
+    SHARED = false;
+    PART = 'hand' + s;
     const wr = Fa.b, u = Fa.u, an = Fa.an, lt = Fa.lat;
     const P = (du, da, dl) => add(add(add(wr, mul(u, du)), mul(an, da)), mul(lt, dl));
     const hk = female ? 0.9 : 1;
-    for (const q of [-1, 1]) C(P(1.5, 0, q * 1.4 * hk), P(8.4 * hk, -0.3, q * 1.6 * hk), 1.9 * hk, 1.7 * hk, SK, 1.2); // Handfläche
-    for (const f of [-2.2, -0.75, 0.75, 2.1]) C(P(8.6 * hk, -0.3, f * hk), P((8.6 + (Math.abs(f) > 2 ? 5.4 : 6.6)) * hk, -1.0, f * 0.95 * hk), 0.9 * hk, 0.72 * hk, SK, 0.5); // Finger
-    C(P(2.0, 1.6, 1.5 * hk), P(6.6 * hk, 3.2, 2.4 * hk), 1.25 * hk, 0.95 * hk, SK, 0.7); // Daumen
+    // Hand (feines Teilnetz): Handfläche mit Ballen, Finger aus drei Gliedern mit Knöcheln, Daumen
+    for (const q of [-1, 1]) C(P(1.0, 0.0, q * 1.1 * hk), P(7.2 * hk, -0.15, q * 1.75 * hk), 1.55 * hk, 1.2 * hk, SK, 1.6); // Handfläche
+    C(P(2.2, -0.9, -1.4 * hk), P(6.4 * hk, -0.9, -1.9 * hk), 1.0 * hk, 0.9 * hk, SK, 1.2); // Kleinfingerballen
+    C(P(2.0, -0.5, 1.6 * hk), P(4.6 * hk, -0.8, 2.0 * hk), 1.35 * hk, 1.0 * hk, SK, 1.3); // Daumenballen
+    for (const [f, L, rr] of [[2.0, 7.0, 0.95], [0.66, 7.8, 0.95], [-0.68, 7.3, 0.9], [-1.95, 5.8, 0.82]]) {
+      let p0 = P(7.2 * hk, 0.0, f * hk), dir = u, ang = 0;
+      C(p0, p0, rr * 1.08 * hk, rr * 1.08 * hk, SK, 0.6); // Knöchel
+      const seg = [0.45, 0.32, 0.23], curl = [10, 18, 16], rad = [rr, rr * 0.88, rr * 0.8, rr * 0.7];
+      for (let i = 0; i < 3; i++) {
+        ang += curl[i] * D2R;
+        dir = norm(add(mul(u, Math.cos(ang)), mul(an, -Math.sin(ang))));
+        const p1 = add(add(p0, mul(dir, L * seg[i] * hk)), mul(lt, -f * 0.03 * hk));
+        if (i) CH = true;
+        C(p0, p1, rad[i] * hk, rad[i + 1] * hk, SK, 0.5); // Fingerglied
+        p0 = p1;
+      }
+    }
+    C(P(1.6, 0.4, 1.4 * hk), P(4.2 * hk, 1.4, 2.9 * hk), 1.2 * hk, 1.0 * hk, SK, 1.0); // Daumen Grundglied
+    CH = true; C(P(4.2 * hk, 1.4, 2.9 * hk), P(6.6 * hk, 1.9, 3.5 * hk), 1.0 * hk, 0.78 * hk, SK, 1.0); // Daumen Endglied
+    PART = 'body';
     group();
   }
 
@@ -281,7 +351,7 @@ export function buildPrims(model, target, gender, opts = {}) {
     spindle(Q, [0.06, 150], [0.96, 145], 1.8 * Mf, 3.6 * Mf, 1.4, hm, 1.2, 0.45); // Beinbeuger außen
     spindle(Q, [0.06, -152], [0.96, -145], 1.8 * Mf, 3.6 * Mf, 1.4, hm, 1.2, 0.45); // Beinbeuger innen
     spindle(Q, [-0.06, 100], [0.28, 90], 1.0, 2.6, 1.4, SK, 1.2, 0.4, 0.4); // Schenkelbindenspanner
-    C(at(Th, -0.04), at(Th, 0.34, 0.4), female ? 9.7 : 10.2, female ? 9.5 : 9.9, CL, 0.7); // Hosenbein
+    C(at(Th, -0.04), at(Th, 0.34, 0.4), female ? 9.3 : 9.6, female ? 9.0 : 9.2, CL, 0.7); // Hosenbein
     BONE = 'sh' + s;
     const S = limbP(Sh, [[0, 4.3, -0.2], [0.28, 5.4, -1.5], [0.72, 3.1, -0.5], [1.0, 2.5, 0]], female ? 0.92 : 1);
     C(at(Sh, 0.0, 0, -2.0), at(Sh, 0.0, 0, 2.0), female ? 3.0 : 3.3, female ? 3.0 : 3.3, SK, 2.4); // Kniegelenk
@@ -294,9 +364,13 @@ export function buildPrims(model, target, gender, opts = {}) {
     spindle(S, [0.24, -110], [0.86, -150], 1.3 * Mf, 2.6 * Mf, 1.2, cv, 1.2, 0.5); // Schollenmuskel innen
     spindle(S, [0.24, 110], [0.86, 150], 1.2 * Mf, 2.4 * Mf, 1.2, cv, 1.2, 0.5); // Schollenmuskel außen
     spindle(S, [0.1, 95], [0.78, 110], 0.6, 1.5, 0.9, SK, 0.9, 0.4); // Wadenbeinmuskel
+    SHARED = true;
     C(S(0.72, 180, 0.3, 1.0), S(1.0, 180, 0.5, 1.1), 1.0, 1.1, SK, 0.8); // Achillessehne
     C(at(Sh, 0.97, 0, -1.9), at(Sh, 0.98, 0, -1.9), 1.3, 1.3, SK, 0.8); // Innenknöchel
     C(at(Sh, 0.99, 0, 1.8), at(Sh, 1.0, 0, 1.8), 1.2, 1.2, SK, 0.8); // Außenknöchel
+    C(at(Sh, 0.9), at(Sh, 1.0), 2.6 * (female ? 0.92 : 1), 2.5 * (female ? 0.92 : 1), SK, 1.0); // Knöchelbereich
+    SHARED = false;
+    PART = 'foot' + s;
     // Fuß: Ferse, Mittelfuß (breit), Zehen
     const fm = hl('feet', s, SK);
     BONE = 'ft' + s;
@@ -307,11 +381,15 @@ export function buildPrims(model, target, gender, opts = {}) {
     const fl = norm(cross(up, fd));
     const fk = female ? 0.92 : 1;
     const fP = (along, upOff, side = 0) => add(add(add(an, mul(fd, along * fk)), mul(up, upOff)), mul(fl, side * fk));
-    C(fP(-2.6, -1.6), fP(-2.0, -1.6), 2.6 * fk, 2.6 * fk, fm, 1.2); // Ferse
-    for (const q2 of [-1, 1]) C(fP(-1.6, -1.6, q2 * 0.5), fP(10.5, -2.4, q2 * 2.2), 2.3 * fk, 1.8 * fk, fm, 1.6); // Mittelfuß
-    C(fP(11.2, -2.6, -2.4), fP(11.2, -2.6, 2.4), 1.6 * fk, 1.6 * fk, fm, 1.2); // Zehengrundgelenke
-    C(fP(11.4, -2.7, -1.5), fP(15.6, -2.9, -1.4), 1.5 * fk, 1.3 * fk, fm, 0.9); // große Zehe
-    C(fP(11.4, -2.8, 1.0), fP(14.6, -3.0, 1.8), 1.4 * fk, 1.1 * fk, fm, 0.9); // kleine Zehen
+    C(fP(-2.5, -1.3), fP(-1.6, -1.6), 2.7 * fk, 2.6 * fk, fm, 1.8); // Ferse
+    C(fP(-0.8, -0.2), fP(6.8, -1.5, -0.4), 2.5 * fk, 1.9 * fk, fm, 2.2); // Spann (Fußrücken)
+    for (const q2 of [-1, 1]) C(fP(-1.0, -1.7, q2 * 0.6), fP(10.2, -2.4, q2 * 2.1), 2.1 * fk, 1.75 * fk, fm, 2.2); // Fußsohle
+    C(fP(10.6, -2.6, -2.2), fP(10.4, -2.6, 2.4), 1.7 * fk, 1.6 * fk, fm, 1.8); // Ballen
+    C(fP(11.0, -2.7, -1.7), fP(15.0, -3.0, -1.75), 1.4 * fk, 1.2 * fk, fm, 1.3); // große Zehe
+    for (const [x, L] of [[-0.1, 3.6], [1.0, 3.2], [2.0, 2.7], [2.9, 2.1]]) {
+      C(fP(11.0, -2.8, x), fP(11.0 + L, -3.15, x * 1.04), 0.85 * fk, 0.72 * fk, fm, 1.0); // kleine Zehen
+    }
+    PART = 'body';
     group();
   }
   return { prims, groups };

@@ -1,7 +1,8 @@
 // Übungsdatenbank.
 // type 'time': dur = Sekunden (pro Seite, falls perSide)
 // type 'reps': reps = Wiederholungen (pro Seite, falls perSide), rep = Sekunden pro Wiederholung (für Zeitschätzung)
-// cats: mobility | strength | stretch | relax   areas: hip | back | knee | glutes | legs | core
+// cats: mobility | strength | stretch | relax | pullup   areas: hip | back | knee | glutes | legs | core | arms
+// anim.bar: 'hang' = hängt an der Klimmzugstange, true = Stange über der Figur; anim.band: [[von, nach], …] Widerstandsband
 // anim: siehe figure.js (frames, anchor, view, arrows, focus, wall, dur, hold, holds, loop)
 
 import { mirror } from './figure.js';
@@ -40,16 +41,23 @@ const REAR_QUAD = { torso: [180, 0.25], neck: [180, 0.3], hipOff: [9, 0], shOff:
 const BUTTERFLY = P(FRONT, { torso: 180, neck: 180, thN: [110, 0.85], shN: [-70, 0.85], ftN: [0, 0.3], thF: [-110, 0.85], shF: [70, 0.85], ftF: [0, 0.3], uaN: 0, faN: -4, uaF: 0, faF: 4 });
 const STRADDLE = P(FRONT, { torso: 180, neck: 180, thN: [78, 0.85], shN: [80, 0.85], ftN: [170, 0.4], thF: [-78, 0.85], shF: [-80, 0.85], ftF: [-170, 0.4], uaN: [20, 0.8], faN: 10, uaF: [-20, 0.8], faF: -10 });
 
+// Klimmzugstange (Ansicht von der Seite, Blick nach rechts)
+const HANG = { torso: 180, neck: 180, uaN: 178, faN: 180, uaF: 176, faF: 179, thN: 4, shN: -3, ftN: 50, thF: -1, shF: -7, ftF: 45 };
+const PULL_TOP = { torso: 186, neck: 178, uaN: 20, faN: 172, uaF: 18, faF: 170, thN: 12, shN: -8, ftN: 45, thF: 6, shF: -14, ftF: 40, curve: -2 };
+const KNEE_BAND = { thN: 2, shN: -78, ftN: [-80, 0.8], thF: 0, shF: -80, ftF: [-82, 0.8] };
+const HOLLOW = { torso: -100, neck: -108, uaN: -100, faN: -100, uaF: -102, faF: -102, thN: 102, shN: 102, ftN: 170, thF: 100, shF: 100, ftF: 168, curve: 2 };
+
 const breathe = (pose, d = {}) => P(pose, { curve: (pose.curve || 0) + (d.curve ?? 3), ...d });
 
 export const AREAS = {
-  hip: 'Hüfte', back: 'Rücken', knee: 'Knie', glutes: 'Po', legs: 'Beine', core: 'Rumpf',
+  hip: 'Hüfte', back: 'Rücken', knee: 'Knie', glutes: 'Po', legs: 'Beine', core: 'Rumpf', arms: 'Arme & Schultern',
 };
 export const CATS = {
   mobility: { label: 'Mobility', icon: '🌀' },
   strength: { label: 'Kräftigung', icon: '💪' },
   stretch: { label: 'Dehnen', icon: '🧘' },
   relax: { label: 'Entspannung', icon: '🌙' },
+  pullup: { label: 'Klimmzug', icon: '🏋️' },
 };
 
 export const EXERCISES = [
@@ -183,7 +191,7 @@ export const EXERCISES = [
     anim: { wall: 'left', frames: [P(STAND, { torso: 180, thN: 0, shN: 0, thF: 0, shF: 0 }), { torso: 180, neck: 180, thN: 90, shN: 0, ftN: 90, thF: 88, shF: -2, ftF: 90, uaN: 90, faN: 90, uaF: 88, faF: 88 }], anchor: 'hip', arrows: ['hip'], focus: ['knN'], dur: 1400, holds: [500, 3000] },
   },
   {
-    id: 'plank', name: 'Unterarmstütz (Plank)', cats: ['strength'], areas: ['core'], type: 'time', dur: 30,
+    id: 'plank', name: 'Unterarmstütz (Plank)', cats: ['strength', 'pullup'], areas: ['core'], type: 'time', dur: 30,
     steps: ['Unterarme unter den Schultern, Beine lang, Zehen aufgestellt.', 'Körper bildet eine gerade Linie von Kopf bis Fersen.', 'Bauch und Po anspannen, ruhig weiteratmen.'],
     tip: 'Hüfte weder durchhängen lassen noch hochschieben.',
     anim: { frames: [PLANK, P(PLANK, { neck: 96, curve: 1 })], anchor: 'toN', focus: ['spine'], dur: 2000, hold: 500 },
@@ -249,7 +257,7 @@ export const EXERCISES = [
     anim: { label: 'von vorn', order: 'front', frames: [SUMO_A, SUMO_B], anchor: 'hip', arrows: ['hip'], focus: ['hipN', 'hipF'], dur: 1100, hold: 250 },
   },
   {
-    id: 'superman', name: 'Superman', cats: ['strength'], areas: ['back', 'glutes'], type: 'reps', reps: 12, rep: 3,
+    id: 'superman', name: 'Superman', cats: ['strength', 'pullup'], areas: ['back', 'glutes'], type: 'reps', reps: 12, rep: 3,
     steps: ['Bauchlage, Arme lang nach vorn.', 'Arme, Brust und Beine gleichzeitig leicht anheben.', 'Kurz halten, langsam ablegen.'],
     tip: 'Blick zur Matte – der Nacken bleibt lang.',
     anim: { frames: [P(PRONE, { uaN: 90, faN: 90, uaF: 88, faF: 88 }), P(PRONE, { torso: 104, neck: 110, uaN: 115, faN: 115, uaF: 113, faF: 113, thN: -106, shN: -108, thF: -104, shF: -106 })], anchor: 'hip', arrows: ['wrN', 'anN'], focus: ['spine'], dur: 1100, holds: [300, 700] },
@@ -273,10 +281,91 @@ export const EXERCISES = [
     anim: { wall: 'left', frames: [{ torso: 193, neck: 188, thN: 18, shN: 18, ftN: 90, thF: 16, shF: 16, ftF: 90, uaN: -5, faN: 0, uaF: -7, faF: -2 }, { torso: 193, neck: 188, thN: 18, shN: 18, ftN: 140, thF: 16, shF: 16, ftF: 138, uaN: -5, faN: 0, uaF: -7, faF: -2 }], anchor: 'anN', arrows: ['toN'], focus: ['anN'], dur: 700, hold: 250 },
   },
   {
-    id: 'y-w-raise', name: 'Y-W-Zug in Bauchlage', cats: ['strength'], areas: ['back'], type: 'reps', reps: 10, rep: 4,
+    id: 'y-w-raise', name: 'Y-W-Zug in Bauchlage', cats: ['strength', 'pullup'], areas: ['back'], type: 'reps', reps: 10, rep: 4,
     steps: ['Bauchlage, Stirn über der Matte, Arme schräg nach vorn (Y).', 'Arme anheben und die Ellbogen nach hinten zu den Rippen ziehen (W).', 'Schulterblätter zusammen, dann wieder nach vorn strecken.'],
     tip: 'Super gegen Rundrücken – Schultern bleiben weg von den Ohren.',
     anim: { frames: [P(PRONE, { torso: 93, neck: 97, uaN: 106, faN: 106, uaF: 104, faF: 104 }), P(PRONE, { torso: 95, neck: 98, uaN: -125, faN: 125, uaF: -123, faF: 123 })], anchor: 'hip', arrows: ['wrN'], focus: ['sc'], dur: 1100, hold: 400 },
+  },
+
+  // ================= KLIMMZUG =================
+  {
+    id: 'dead-hang', name: 'Passives Hängen (Dead Hang)', cats: ['pullup'], areas: ['arms', 'back'], type: 'time', dur: 20,
+    steps: ['Stange schulterbreit im Obergriff fassen (Handflächen zeigen nach vorn).', 'Füße vom Boden lösen und mit gestreckten Armen locker hängen.', 'Ruhig weiteratmen, Beine geschlossen und ruhig.'],
+    tip: 'Baut Griffkraft auf und dehnt die Schultern. Zu schwer? Zehen leicht am Boden lassen.',
+    anim: { bar: 'hang', frames: [HANG, breathe(HANG, { curve: 1.5 })], arrows: [], dur: 1800, hold: 300 },
+  },
+  {
+    id: 'scap-pull', name: 'Schulterblatt-Klimmzüge', cats: ['pullup'], areas: ['back', 'arms'], type: 'reps', reps: 8, rep: 3,
+    steps: ['Mit gestreckten Armen an der Stange hängen.', 'Ohne die Arme zu beugen die Schulterblätter nach unten-hinten ziehen – der Körper hebt sich ein Stück.', 'Kurz halten und kontrolliert wieder ins Hängen sinken.'],
+    tip: 'Der wichtigste erste Schritt: So lernst du, den Zug aus dem Rücken zu starten.',
+    anim: { bar: 'hang', frames: [P(HANG, { neck: 186 }), P(HANG, { torso: 184, neck: 176, uaN: 166, faN: 172, uaF: 164, faF: 171, curve: -3 })], arrows: ['sc'], dur: 900, holds: [300, 600] },
+  },
+  {
+    id: 'band-pullup', name: 'Klimmzug mit Widerstandsband', cats: ['pullup'], areas: ['back', 'arms'], type: 'reps', reps: 5, rep: 5,
+    steps: ['Band über der Stange einhängen, ein Knie (oder einen Fuß) in die Schlaufe stellen.', 'Aus dem Hängen die Ellbogen nach unten zu den Rippen ziehen, bis das Kinn über der Stange ist.', 'Langsam (2–3 Sekunden) wieder ganz absenken.'],
+    tip: 'Je stärker das Band, desto leichter. Wenn 8 saubere Wiederholungen klappen: nächst-schwächeres Band.',
+    anim: { bar: 'hang', band: [['bar', 'knN']], frames: [P(HANG, KNEE_BAND), P(PULL_TOP, KNEE_BAND)], arrows: ['sc'], dur: 1500, holds: [400, 500] },
+  },
+  {
+    id: 'negative-pullup', name: 'Negative Klimmzüge', cats: ['pullup'], areas: ['back', 'arms'], type: 'reps', reps: 4, rep: 9,
+    steps: ['Mit einem Sprung oder von einem Hocker in die obere Position: Kinn über der Stange.', 'So langsam wie möglich (3–5 Sekunden) bis zu gestreckten Armen absenken.', 'Abstellen, kurz durchatmen, wieder hochspringen.'],
+    tip: 'Die effektivste Übung für den ersten Klimmzug – die Muskeln werden beim Absenken am stärksten.',
+    anim: { bar: 'hang', frames: [PULL_TOP, HANG], arrows: ['sc'], dur: 3200, holds: [900, 600], thumb: 0 },
+  },
+  {
+    id: 'flexed-hang', name: 'Halten in der oberen Position', cats: ['pullup'], areas: ['arms', 'back'], type: 'time', dur: 10,
+    steps: ['Mit Sprung oder Hocker in die obere Position: Kinn über der Stange.', 'Ellbogen eng am Körper, Brust zur Stange.', 'So lange halten wie möglich, dann langsam ablassen.'],
+    tip: 'Mit Band (Fuß in der Schlaufe) wird es leichter – steigere die Zeit von Woche zu Woche.',
+    anim: { bar: 'hang', frames: [PULL_TOP, breathe(PULL_TOP, { curve: -0.5 })], arrows: [], dur: 1600, hold: 300, thumb: 0 },
+  },
+  {
+    id: 'hanging-knee-raise', name: 'Knieheben im Hang', cats: ['pullup'], areas: ['core', 'arms'], type: 'reps', reps: 8, rep: 3,
+    steps: ['An der Stange hängen, Schultern aktiv nach unten ziehen.', 'Beide Knie kontrolliert bis auf Hüfthöhe heben.', 'Langsam absenken, ohne zu schwingen.'],
+    tip: 'Stärkt Bauch und Griff – ein stabiler Rumpf macht jeden Klimmzug leichter.',
+    anim: { bar: 'hang', frames: [HANG, P(HANG, { torso: 176, thN: 98, shN: 2, ftN: 70, thF: 95, shF: -2, ftF: 65 })], arrows: ['knN'], dur: 1100, holds: [300, 500] },
+  },
+  {
+    id: 'band-pulldown', name: 'Latzug mit Band (kniend)', cats: ['pullup', 'strength'], areas: ['back', 'arms'], type: 'reps', reps: 12, rep: 3,
+    steps: ['Band an der Stange befestigen, darunter knien und die Enden mit gestreckten Armen fassen.', 'Ellbogen nach unten zu den Rippen ziehen, Brust bleibt aufrecht.', 'Langsam zurück, bis die Arme wieder gestreckt sind.'],
+    tip: 'Dieselbe Bewegung wie beim Klimmzug – nur mit weniger Gewicht. Ideal, um die Technik zu üben.',
+    anim: { bar: true, barX: 4, barH: 168, band: [['bar', 'hN']], frames: [P(KNEEL, { torso: 184, uaN: 172, faN: 176, uaF: 170, faF: 175 }), P(KNEEL, { torso: 186, uaN: 22, faN: 165, uaF: 20, faF: 163, curve: -2 })], arrows: ['elN'], dur: 1100, holds: [300, 500] },
+  },
+  {
+    id: 'hollow-hold', name: 'Hollow Body Hold', cats: ['pullup', 'strength'], areas: ['core'], type: 'time', dur: 20,
+    steps: ['Rückenlage, unteren Rücken fest in die Matte drücken.', 'Schultern und gestreckte Beine leicht anheben, Arme lang über den Kopf.', 'Spannung halten – je tiefer Arme und Beine, desto schwerer.'],
+    tip: 'Genau diese Körperspannung brauchst du beim Klimmzug, damit du nicht schwingst. Zu schwer? Knie beugen.',
+    anim: { frames: [P(SUPINE, { torso: -95, neck: -102, uaN: -95, faN: -95, uaF: -97, faF: -97, thN: 115, shN: 115, thF: 113, shF: 113 }), HOLLOW], anchor: 'hip', arrows: ['anN'], dur: 1300, holds: [300, 1400] },
+  },
+
+  {
+    id: 'jump-pullup', name: 'Sprung-Klimmzug', cats: ['pullup'], areas: ['back', 'arms'], type: 'reps', reps: 6, rep: 6,
+    steps: ['Unter der Stange stehen (ggf. auf einem Hocker), Stange schulterbreit greifen.', 'Leicht in die Knie gehen und mit Schwung aus den Beinen hochspringen, gleichzeitig mit den Armen ziehen, bis das Kinn über der Stange ist.', 'Oben kurz halten und dann langsam (3 Sekunden) absenken.'],
+    tip: 'Die Beine helfen nur so viel wie nötig – mit der Zeit immer mehr aus den Armen ziehen.',
+    anim: { bar: 'hang', barH: 184, frames: [P(HANG, { thN: 40, shN: -45, ftN: 20, thF: 36, shF: -48, ftF: 18, torso: 176 }), PULL_TOP], arrows: ['sc'], dur: 900, holds: [500, 700] },
+  },
+  {
+    id: 'half-hang', name: 'Halten auf halber Höhe', cats: ['pullup'], areas: ['arms', 'back'], type: 'time', dur: 10,
+    steps: ['In die obere Position springen oder mit Band hochziehen.', 'Langsam absenken, bis die Ellbogen etwa rechtwinklig gebeugt sind.', 'Dort halten – Schultern bleiben unten, Bauch fest.'],
+    tip: 'Die Mitte ist beim Klimmzug oft der schwerste Punkt. Genau hier baut diese Übung Kraft auf.',
+    anim: { bar: 'hang', frames: [P(HANG, { torso: 184, uaN: 104, faN: 186, uaF: 102, faF: 184, thN: 8, shN: -6 }), P(HANG, { torso: 184, uaN: 102, faN: 185, uaF: 100, faF: 183, thN: 8, shN: -6, curve: -1 })], arrows: [], dur: 1600, hold: 300 },
+  },
+  {
+    id: 'straight-arm-pulldown', name: 'Gestreckter Armzug mit Band', cats: ['pullup', 'strength'], areas: ['back', 'core'], type: 'reps', reps: 12, rep: 3,
+    steps: ['Band an der Stange befestigen, einen Schritt zurück gehen und die Enden mit gestreckten Armen vor dem Körper fassen.', 'Oberkörper leicht vorgeneigt, Arme gestreckt in einem Bogen bis an die Oberschenkel ziehen.', 'Langsam zurück nach oben führen.'],
+    tip: 'Trainiert den breiten Rückenmuskel ganz ohne Bizeps – genau der Muskel, der dich beim Klimmzug nach oben bringt.',
+    anim: { bar: true, barX: 38, barH: 190, band: [['bar', 'hN']], frames: [P(STAND, { torso: 166, neck: 160, uaN: 148, faN: 150, uaF: 146, faF: 148, thN: 6, shN: -4 }), P(STAND, { torso: 166, neck: 160, uaN: 10, faN: 8, uaF: 8, faF: 6, thN: 6, shN: -4 })], anchor: 'anN', arrows: ['wrN'], dur: 1100, holds: [300, 500] },
+  },
+  {
+    id: 'reverse-snow-angel', name: 'Rückwärts-Schneeengel', cats: ['pullup', 'strength'], areas: ['back', 'arms'], type: 'reps', reps: 10, rep: 4,
+    steps: ['Bauchlage, Stirn knapp über der Matte, Arme seitlich neben dem Körper, Handflächen zum Boden.', 'Arme leicht abheben und in einem großen Bogen knapp über dem Boden nach vorn über den Kopf führen.', 'Auf demselben Weg zurück – Schulterblätter bleiben zusammen und weg von den Ohren.'],
+    tip: 'Komplett ohne Geräte: stärkt oberen Rücken und Schultern, die beim Klimmzug die Schulter stabilisieren.',
+    anim: { frames: [P(PRONE, { torso: 93, neck: 97, uaN: -96, faN: -96, uaF: -98, faF: -98 }), P(PRONE, { torso: 93, neck: 97, uaN: 100, faN: 100, uaF: 98, faF: 98 })], anchor: 'hip', arrows: ['wrN'], dur: 1600, hold: 400 },
+  },
+  {
+    id: 'pushup', name: 'Liegestütze', cats: ['pullup', 'strength'], areas: ['arms', 'core'], type: 'reps', reps: 8, rep: 3,
+    steps: ['Hände etwas breiter als schulterbreit, Körper von Kopf bis Ferse in einer Linie.', 'Ellbogen schräg nach hinten beugen, bis die Brust knapp über dem Boden ist.', 'Kraftvoll wieder hochdrücken. Zu schwer? Knie am Boden lassen.'],
+    tip: 'Ohne Geräte: kräftigt Schultern und Rumpf und gleicht das viele Ziehen aus – gut für gesunde Schultern.',
+    anim: { frames: [P(PLANK, { torso: 106, neck: 109, uaN: 0, faN: 0, uaF: 2, faF: 2, thN: -74, shN: -74, thF: -73, shF: -73 }), P(PLANK, { torso: 96, neck: 99, uaN: -65, faN: 25, uaF: -63, faF: 27, thN: -80, shN: -80, thF: -79, shF: -79 })], anchor: 'toN', arrows: ['sc'], dur: 1000, holds: [300, 300] },
   },
 
   // ================= DEHNEN =================
@@ -530,6 +619,19 @@ const TARGETS = {
   'kneeling-quad': 'p:quads:N,hipflexors:N; j:knee:N',
   'ragdoll': 'p:hamstrings,lowerback; s:calves',
   'knee-hug-single': 'p:glutes:N; s:hipflexors:F,lowerback',
+  'dead-hang': 'p:arms; s:shoulders,upperback; j:shoulder',
+  'scap-pull': 'p:upperback; s:shoulders; j:shoulder',
+  'band-pullup': 'p:upperback,arms; s:shoulders,abs',
+  'negative-pullup': 'p:upperback,arms; s:shoulders,abs',
+  'flexed-hang': 'p:arms,upperback; s:abs',
+  'hanging-knee-raise': 'p:abs,hipflexors; s:arms',
+  'band-pulldown': 'p:upperback; s:arms',
+  'jump-pullup': 'p:upperback,arms; s:quads,shoulders',
+  'half-hang': 'p:arms,upperback; s:abs,shoulders',
+  'straight-arm-pulldown': 'p:upperback; s:abs,shoulders',
+  'reverse-snow-angel': 'p:upperback,shoulders; s:lowerback',
+  'pushup': 'p:chest; s:shoulders,abs',
+  'hollow-hold': 'p:abs; s:hipflexors,quads',
 };
 
 function parseTarget(str = '') {

@@ -2,8 +2,9 @@
 // in ein Dreiecksnetz um (Surface Nets) und berechnet je Punkt:
 // Knochen-Gewichte (fürs Animieren), Material, Muskel-Zugehörigkeit und Umgebungsschatten.
 
-const COL = [[0.80, 0.81, 0.84], [0.16, 0.17, 0.20], [0.25, 0.19, 0.15], [0.30, 0.30, 0.32], [0.80, 0.81, 0.84], [0.80, 0.81, 0.84]];
-const BONES = ['tL', 'tU', 'head', 'uaN', 'faN', 'uaF', 'faF', 'thN', 'shN', 'ftN', 'thF', 'shF', 'ftF'];
+// Haut (natürlicher Hautton), Kleidung, Haare, Iris, Markierung 1/2 (Grundfarbe = Haut), Augenweiß, Lippen
+const COL = [[0.88, 0.71, 0.59], [0.16, 0.17, 0.20], [0.17, 0.13, 0.10], [0.24, 0.16, 0.11], [0.88, 0.71, 0.59], [0.88, 0.71, 0.59], [0.90, 0.88, 0.84], [0.76, 0.52, 0.47]];
+const BONES = ['tL', 'tU', 'head', 'uaN', 'faN', 'uaF', 'faF', 'thN', 'shN', 'ftN', 'thF', 'shF', 'ftF', 'hdN', 'hdF'];
 
 function prep(prims) {
   return prims.map((p) => {
@@ -32,9 +33,11 @@ function sdRC(x, y, z, P) {
   return (Math.sqrt(x2 * a2 * il2) + yy * rr) * il2 - P.r1;
 }
 
-function generate({ prims: rawPrims, hip, sc, voxel, musKeys }) {
+function generatePart({ prims: rawPrims, hip, sc, voxel, musKeys, joints = [] }) {
   const prims = prep(rawPrims);
   const KMAX = 4;
+  const colSharp = voxel < 0.6 ? 0.22 : 0.45;
+  const aoK = voxel < 0.6 ? 0.3 : 0.42;
   // Bounding-Box
   let mn = [1e9, 1e9, 1e9], mx = [-1e9, -1e9, -1e9];
   for (const p of prims) for (let d = 0; d < 3; d++) { mn[d] = Math.min(mn[d], p.c[d] - p.R); mx[d] = Math.max(mx[d], p.c[d] + p.R); }
@@ -72,6 +75,13 @@ function generate({ prims: rawPrims, hip, sc, voxel, musKeys }) {
     let d = 1e5, g = 1e5, gk = 1;
     for (let n = 0; n < list.length; n++) {
       const P = list[n];
+      if (P.neg) { // Ausschnitt (z. B. Augenhöhle): weich abziehen
+        if (g < 1e4) { d = smin(d, g, gk); g = 1e5; }
+        const dc = Math.hypot(x - P.c[0], y - P.c[1], z - P.c[2]) - P.R;
+        if (dc > P.k - d) continue;
+        d = -smin(-d, sdRC(x, y, z, P), P.k);
+        continue;
+      }
       if (!P.chain) {
         if (g < 1e4) d = smin(d, g, gk);
         g = 1e5;
@@ -167,6 +177,7 @@ function generate({ prims: rawPrims, hip, sc, voxel, musKeys }) {
     let dmin = 1e9;
     const ds = [];
     for (const Q of list) {
+      if (Q.neg) continue;
       const dc = Math.hypot(x - Q.c[0], y - Q.c[1], z - Q.c[2]) - Q.R;
       if (dc > 6) continue;
       const d = sdRC(x, y, z, Q);
@@ -174,14 +185,14 @@ function generate({ prims: rawPrims, hip, sc, voxel, musKeys }) {
       if (d < dmin) dmin = d;
     }
     const boneW = new Float32Array(BONES.length);
-    const matW = [0, 0, 0, 0, 0, 0];
+    const matW = new Array(COL.length).fill(0);
     let cw = 0, cr = 0, cg = 0, cb = 0;
     let bestMus = -1, bestMusW = 0;
     for (const [Q, d] of ds) {
       const w = Math.exp(-Math.max(0, d - dmin) / 0.8);
       if (w < 0.02) continue;
       matW[Q.mat] += w;
-      const wc = Math.exp(-Math.max(0, d - dmin) / 0.45); // Farbe: etwas schärfer überblendet
+      const wc = Math.exp(-Math.max(0, d - dmin) / (Q.mat === 2 ? colSharp * 0.5 : colSharp)); // Farbe: schärfer überblendet (Haare am schärfsten)
       const col = COL[Q.mat];
       cr += col[0] * wc; cg += col[1] * wc; cb += col[2] * wc; cw += wc;
       if (Q.bone === 'torso') {
@@ -203,6 +214,18 @@ function generate({ prims: rawPrims, hip, sc, voxel, musKeys }) {
     HLA[v] = (matW[0] + matW[1] + matW[4] + matW[5]) / tot;
     MUS[v] = bestMus;
     MUSW[v] = bestMus >= 0 ? Math.min(1, Math.max(0, (bestMusW - 0.2) / 0.5)) : 0;
+    // Gelenke: Gewichte von Eltern- und Kindknochen entlang der Gliedachse weich überblenden
+    for (const jt of joints) {
+      const wp = boneW[jt.parent], wc = boneW[jt.child];
+      const both = wp + wc;
+      if (both <= 0) continue;
+      const dx = x - jt.p[0], dy = y - jt.p[1], dz = z - jt.p[2];
+      if (dx * dx + dy * dy + dz * dz > jt.R * jt.R) continue;
+      const tt = Math.min(1, Math.max(0, ((dx * jt.d[0] + dy * jt.d[1] + dz * jt.d[2]) / jt.w + 1) / 2));
+      const sm = tt * tt * (3 - 2 * tt);
+      boneW[jt.child] = both * sm;
+      boneW[jt.parent] = both * (1 - sm);
+    }
     // die 4 stärksten Knochen
     const order = Array.from(boneW.keys()).sort((a, b) => boneW[b] - boneW[a]).slice(0, 4);
     let sum = 0;
@@ -215,10 +238,28 @@ function generate({ prims: rawPrims, hip, sc, voxel, musKeys }) {
       occ += (hh - sdf(x + gx * hh, y + gy * hh, z + gz * hh)) * sca;
       sca *= 0.75;
     }
-    AO[v] = Math.min(1, Math.max(0, 1 - 0.42 * occ));
+    AO[v] = Math.min(1, Math.max(0, 1 - aoK * occ));
   }
   const I = new Uint32Array(tris);
   return { P, Nrm, BI, BW, COLA, HLA, MUS, MUSW, AO, I, stats: { nv, nt: tris.length / 3, grid: [nx, ny, nz] } };
+}
+
+// Mehrere Teile (Körper grob, Kopf/Hände/Füße fein) erzeugen und zu einem Netz zusammenfügen
+function generate({ parts, ...rest }) {
+  const outs = parts.map((pt) => generatePart({ ...rest, prims: pt.prims, voxel: pt.voxel }));
+  const nv = outs.reduce((a, o) => a + o.stats.nv, 0), ni = outs.reduce((a, o) => a + o.I.length, 0);
+  const res = {
+    P: new Float32Array(nv * 3), Nrm: new Float32Array(nv * 3), BI: new Float32Array(nv * 4), BW: new Float32Array(nv * 4),
+    COLA: new Float32Array(nv * 3), HLA: new Float32Array(nv), MUS: new Float32Array(nv), MUSW: new Float32Array(nv), AO: new Float32Array(nv),
+    I: new Uint32Array(ni), stats: { nv, nt: ni / 3, parts: outs.map((o) => o.stats) },
+  };
+  let vo = 0, io = 0;
+  for (const o of outs) {
+    for (const [k, n] of [['P', 3], ['Nrm', 3], ['BI', 4], ['BW', 4], ['COLA', 3], ['HLA', 1], ['MUS', 1], ['MUSW', 1], ['AO', 1]]) res[k].set(o[k], vo * n);
+    for (let i = 0; i < o.I.length; i++) res.I[io + i] = o.I[i] + vo;
+    vo += o.stats.nv; io += o.I.length;
+  }
+  return res;
 }
 
 self.onmessage = (ev) => {
