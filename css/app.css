@@ -516,10 +516,11 @@ body.playing::after { display: none; }
 
 /* ============ Player (Vollbild) ============ */
 .player {
-  position: fixed; inset: 0; z-index: 40; display: flex; flex-direction: column; overflow-y: auto;
+  /* Nur der Inhalt (.p-main) scrollt; Kopf und Steuerleiste stehen fest (kein sticky – auf iOS unzuverlässig) */
+  position: fixed; inset: 0; z-index: 40; display: flex; flex-direction: column; overflow: hidden;
   background: var(--bg); padding: calc(8px + var(--safe-t)) var(--gutter) 0; max-width: 600px; margin: 0 auto;
 }
-.p-top { display: flex; align-items: center; gap: 12px; min-height: 48px; }
+.p-top { display: flex; align-items: center; gap: 12px; min-height: 48px; flex: none; }
 .p-top .icon-btn { width: 36px; height: 36px; color: var(--label-2); }
 .p-top .icon-btn::after { content: ''; position: absolute; inset: -4px; }
 .p-segs { flex: 1; display: flex; gap: 4px; }
@@ -528,7 +529,11 @@ body.playing::after { display: none; }
 .p-segs i.done { background: var(--orange); }
 .p-segs i.cur { background: var(--bg-elev-3); }
 .p-count { font-weight: 600; font-variant-numeric: tabular-nums; min-width: 40px; text-align: right; color: var(--label-2); font-size: 0.9375rem; }
-.p-main { flex: 1; display: flex; flex-direction: column; align-items: center; gap: 8px; padding: 4px 0 12px; text-align: center; }
+.p-main {
+  flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; -webkit-overflow-scrolling: touch;
+  display: flex; flex-direction: column; align-items: center; gap: 8px; padding: 4px 0 12px; text-align: center;
+}
+.p-main > * { flex: none; }
 .p-phase { font-size: 0.8125rem; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; color: var(--label-2); margin-top: 4px; }
 .player[data-kind="work"] .p-phase { color: var(--red-text); }
 .player[data-kind="switch"] .p-phase { color: var(--orange); }
@@ -572,7 +577,7 @@ body.playing::after { display: none; }
 .p-tip .ico { color: var(--yellow); }
 .player > .p-controls { max-width: none; } /* volle Breite trotz negativer Ränder */
 .p-controls {
-  position: sticky; bottom: 0; display: flex; align-items: center; justify-content: space-between; gap: 6px;
+  flex: none; display: flex; align-items: center; justify-content: space-between; gap: 6px;
   margin: 0 calc(-1 * var(--gutter)); padding: 12px calc(var(--gutter) + 4px) calc(14px + var(--safe-b));
   background: var(--glass); border-top: 1px solid var(--glass-border);
   backdrop-filter: blur(24px) saturate(1.4); -webkit-backdrop-filter: blur(24px) saturate(1.4);
@@ -582,7 +587,7 @@ body.playing::after { display: none; }
 .player.paused .p-phase::after { content: ' · Pausiert'; color: var(--label-2); }
 
 /* Abschluss */
-.p-finish { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 14px; text-align: center; position: relative; padding-bottom: calc(24px + var(--safe-b)); }
+.p-finish { flex: 1; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 14px; text-align: center; position: relative; padding-bottom: calc(24px + var(--safe-b)); }
 .finish-badge {
   width: 112px; height: 112px; border-radius: 50%; display: grid; place-items: center;
   background: var(--grad); color: var(--on-grad); animation: pop 0.6s cubic-bezier(.2, 1.6, .4, 1);
