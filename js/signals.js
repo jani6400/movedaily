@@ -33,11 +33,57 @@ function setupAudio() {
   out = lp;
 }
 
+// iOS: Web Audio gilt als „Umgebungsklang“ und verstummt beim Stummschalter (die Sprachansage nicht).
+// Mit dem Sitzungstyp „playback“ (iOS 17+) bzw. einem stillen, laufenden Audio-Element (ältere iOS)
+// klingen die Töne wie die Ansage.
+let keepalive = null;
+function silentWav() {
+  const n = 8000; // 1 s Stille, 8 kHz, 8 Bit mono
+  const b = new Uint8Array(44 + n);
+  const dv = new DataView(b.buffer);
+  const str = (o, t) => { for (let i = 0; i < t.length; i++) b[o + i] = t.charCodeAt(i); };
+  str(0, 'RIFF'); dv.setUint32(4, 36 + n, true); str(8, 'WAVEfmt '); dv.setUint32(16, 16, true);
+  dv.setUint16(20, 1, true); dv.setUint16(22, 1, true); dv.setUint32(24, 8000, true); dv.setUint32(28, 8000, true);
+  dv.setUint16(32, 1, true); dv.setUint16(34, 8, true); str(36, 'data'); dv.setUint32(40, n, true);
+  b.fill(128, 44);
+  return URL.createObjectURL(new Blob([b], { type: 'audio/wav' }));
+}
+function playbackSession() {
+  try {
+    if (navigator.audioSession) { navigator.audioSession.type = 'playback'; return; }
+  } catch { /* nicht unterstützt */ }
+  const iOS = /iP(hone|ad|od)/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+  if (!iOS) return;
+  if (!keepalive) {
+    keepalive = new Audio(silentWav());
+    keepalive.loop = true;
+    keepalive.setAttribute('playsinline', '');
+    keepalive.volume = 0.01;
+  }
+  keepalive.play().catch(() => {});
+}
+export function releaseAudio() {
+  if (keepalive) keepalive.pause();
+}
+
+// Nach Unterbrechungen (Sprachansage, Anruf, App-Wechsel) läuft der AudioContext auf iOS nicht von selbst weiter
+function ensureRunning() {
+  if (ctx && ctx.state !== 'running') ctx.resume().catch(() => {});
+}
+
 // Muss in einem Klick-Handler aufgerufen werden (iOS/Android entsperren Audio nur nach Nutzer-Geste)
 export function unlockAudio() {
   try {
+    playbackSession();
     setupAudio();
-    if (ctx && ctx.state === 'suspended') ctx.resume();
+    if (ctx && ctx.state !== 'running') ctx.resume();
+    // iOS spielt erst nach einem echten Klang im Klick: ein unhörbar kurzer Puffer
+    if (ctx) {
+      const src = ctx.createBufferSource();
+      src.buffer = ctx.createBuffer(1, 1, 22050);
+      src.connect(ctx.destination);
+      src.start(0);
+    }
   } catch { /* kein Audio */ }
   if ('speechSynthesis' in window && store.settings.voice) {
     // leere Ansage entsperrt die Sprachausgabe auf iOS
@@ -50,7 +96,9 @@ export function unlockAudio() {
 // Ein weicher Glockenton: Grundton + leise Obertöne, sanfter Anschlag, exponentielles Ausklingen
 function bell(freq, { at = 0, dur = 1.4, vol = 0.12, partials = [[1, 1], [2, 0.28], [3.01, 0.08]] } = {}) {
   if (!store.settings.sound || !ctx || !out) return;
-  const t = ctx.currentTime + at;
+  const late = ctx.state !== 'running';
+  ensureRunning();
+  const t = ctx.currentTime + at + (late ? 0.06 : 0);
   for (const [mult, amp] of partials) {
     const o = ctx.createOscillator();
     const g = ctx.createGain();
@@ -69,7 +117,9 @@ function bell(freq, { at = 0, dur = 1.4, vol = 0.12, partials = [[1, 1], [2, 0.2
 // Kurzer, gedämpfter Holz-Klick für den Countdown
 function wood(freq = 700, vol = 0.09) {
   if (!store.settings.sound || !ctx || !out) return;
-  const t = ctx.currentTime;
+  const late = ctx.state !== 'running';
+  ensureRunning();
+  const t = ctx.currentTime + (late ? 0.06 : 0);
   const o = ctx.createOscillator();
   const g = ctx.createGain();
   const f = ctx.createBiquadFilter();
@@ -97,7 +147,7 @@ export const sideSwitch = () => bell(N.D5, { vol: 0.09, dur: 1.2 });
 export const finish = () => {
   [N.C5, N.E5, N.G5, N.C6].forEach((f, i) => bell(f, { at: i * 0.16, vol: 0.1, dur: 2.2 }));
 };
-export const preview = () => { unlockAudio(); go(); setTimeout(tick, 1600); setTimeout(finish, 2300); };
+export const preview = () => { unlockAudio(); go(); setTimeout(tick, 1600); setTimeout(finish, 2300); setTimeout(() => { if (!document.body.classList.contains('playing')) releaseAudio(); }, 5000); };
 
 export function vibrate(pattern) {
   if (store.settings.vibrate && navigator.vibrate) navigator.vibrate(pattern);
@@ -166,6 +216,8 @@ export function speak(text, { interrupt = true } = {}) {
   u.rate = 0.96; // ruhiges Sprechtempo
   u.pitch = 0.98;
   u.volume = 1;
+  u.onend = ensureRunning;
+  u.onerror = ensureRunning;
   speechSynthesis.speak(u);
 }
 
@@ -212,4 +264,5 @@ export function keepAwake(on) {
 
 document.addEventListener('visibilitychange', () => {
   if (wantLock && document.visibilityState === 'visible' && !lock) acquire();
+  if (document.visibilityState === 'visible') ensureRunning();
 });

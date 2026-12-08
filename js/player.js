@@ -270,6 +270,7 @@ export function startPlayer(workout, { onExit }) {
     cancelAnimationFrame(raf);
     fig?.stop();
     sig.keepAwake(false);
+    sig.releaseAudio();
     sig.stopSpeaking();
     document.body.classList.remove('playing');
   }
