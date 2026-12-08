@@ -181,13 +181,17 @@ function build3D(P, anim) {
   const seg = (k) => P[k];
   const segLen = { torso: LEN.torso, neck: LEN.neck + LEN.head, uaN: LEN.ua, uaF: LEN.ua, faN: LEN.fa, faF: LEN.fa, thN: LEN.th, thF: LEN.th, shN: LEN.sh, shF: LEN.sh, ftN: LEN.ft, ftF: LEN.ft };
   const dz = (k) => {
+    if (seg(k).d != null) return seg(k).d * segLen[k]; // Tiefe in der Pose festgelegt
     const s = Math.min(1, Math.abs(seg(k).s));
     const def = facing === 'plane' ? (k.endsWith('F') ? -1 : 1) : 1;
-    const sg = anim.depth?.[k] ?? def;
+    const sg = anim.depth?.[k] ?? autoSg[k] ?? def;
     return Math.sqrt(Math.max(0, 1 - s * s)) * segLen[k] * sg;
   };
-  const z = {};
   const plane = facing === 'plane';
+  // Verkürzt gezeichnete Glieder: ob sie zur Kamera oder von ihr weg zeigen, verrät das 2D-Bild nicht.
+  // Anatomisch prüfen und notfalls umdrehen: Knie beugen nach hinten, Ellbogen nach vorn, Hüfte kaum überstreckt.
+  const autoSg = anatomicDepth(P, p, anim, mode, plane, segLen);
+  const z = {};
   z.hip = 0;
   z.hipN = plane ? b.hw : 0;
   z.hipF = plane ? -b.hw : 0;
@@ -225,6 +229,13 @@ function build3D(P, anim) {
     };
     widen('soN', 'soF', b.sw, ['elN', 'wrN'], ['elF', 'wrF']);
     widen('hipN', 'hipF', b.hw, ['knN', 'anN', 'toN'], ['knF', 'anF', 'toF']);
+    // Das Verbreitern verschiebt Glieder nach oben/unten: wieder auf den Boden stellen (nicht beim Hängen)
+    if (mode !== 'top' && !(anim.bar === 'hang')) {
+      let lo = Infinity;
+      for (const k in GROUND_R) if (J[k]) lo = Math.min(lo, J[k][1] - GROUND_R[k]);
+      lo = Math.min(lo, J.head[1] - 9);
+      if (Number.isFinite(lo) && Math.abs(lo) > 0.5) for (const k in J) J[k] = [J[k][0], J[k][1] - lo, J[k][2]];
+    }
   }
   // Vorderseite (Blickrichtung des Körpers)
   const camDir = mode === 'top' ? [0, 1, 0] : facing === 'away' ? [0, 0, -1] : [0, 0, 1];
@@ -283,6 +294,62 @@ function build3D(P, anim) {
   F.neck.lat = V.norm(V.cross(F.neck.u, F.neck.an));
   if (V.dot(F.neck.lat, lateralRef) < 0) F.neck.lat = V.mul(F.neck.lat, -1);
   return { J, Jm, F, mode, props, swapped };
+}
+
+// Abstand der Gelenkmitte zum Boden, wenn das Gelenk aufliegt (wie PR in figure.js)
+const GROUND_R = { hip: 6.5, hipN: 6.5, hipF: 6.5, sc: 6.5, soN: 5.5, soF: 5.5, spine: 6.5, elN: 4, elF: 4, wrN: 4.2, wrF: 4.2, knN: 5, knF: 5, anN: 3.6, anF: 3.6, toN: 2.4, toF: 2.4 };
+
+// Tiefenrichtung je Glied (+1/−1) so wählen, dass die Gelenke anatomisch beugen.
+// Gibt nur Abweichungen von der Standardrichtung zurück; anim.depth hat immer Vorrang.
+const SEG_ENDS = { thN: ['hipN', 'knN'], shN: ['knN', 'anN'], thF: ['hipF', 'knF'], shF: ['knF', 'anF'], uaN: ['soN', 'elN'], faN: ['elN', 'wrN'], uaF: ['soF', 'elF'], faF: ['elF', 'wrF'] };
+function anatomicDepth(P, p, anim, mode, plane, segLen) {
+  const out = {};
+  const sign = anim.mirrored ? -1 : 1;
+  const W = mode === 'top' ? (q, d) => [q[0], d, q[1]] : (q, d) => [q[0], -q[1], d];
+  const depthOf = (k, sg) => { if (P[k].d != null) return P[k].d * segLen[k]; const s = Math.min(1, Math.abs(P[k].s)); return Math.sqrt(Math.max(0, 1 - s * s)) * segLen[k] * sg; };
+  const defSg = (k) => (plane ? (k.endsWith('F') ? -1 : 1) : 1);
+  const sgOf = (k) => anim.depth?.[k] ?? out[k] ?? defSg(k);
+  const dir = (k, sg) => { const [a, b] = SEG_ENDS[k]; return V.norm(W([p[b][0] - p[a][0], p[b][1] - p[a][1]], depthOf(k, sg))); };
+  // Rumpf: Achse und Vorderseite in 3D
+  const tA = V.norm(W([p.sc[0] - p.hip[0], p.sc[1] - p.hip[1]], depthOf('torso', anim.depth?.torso ?? 1)));
+  let ant;
+  if (plane) {
+    const dx = p.sc[0] - p.hip[0], dy = p.sc[1] - p.hip[1], l = Math.hypot(dx, dy) || 1;
+    const a = [-(dy / l) * sign, (dx / l) * sign];
+    ant = mode === 'top' ? [a[0], 0, a[1]] : [a[0], -a[1], 0];
+  } else ant = mode === 'top' ? [0, 1, 0] : anim.label === 'von hinten' ? [0, 0, -1] : [0, 0, 1];
+  ant = V.sub(ant, V.mul(tA, V.dot(ant, tA)));
+  if (V.len(ant) < 1e-3) return out;
+  ant = V.norm(ant);
+  const down = V.mul(tA, -1);
+  const latAx = V.norm(V.cross(down, ant));
+  // Vorderseite eines Glieds: Rumpf-Vorderseite, mit dem Glied aus der hängenden Lage mitgedreht
+  const carry = (u) => {
+    const c = V.dot(down, u);
+    let ax = V.cross(down, u);
+    const sn = V.len(ax);
+    if (sn < 1e-4) { if (c > 0) return ant; ax = latAx; } else ax = V.mul(ax, 1 / sn);
+    const th = Math.atan2(sn, c), co = Math.cos(th), si = Math.sin(th);
+    const v = ant;
+    return V.add(V.add(V.mul(v, co), V.mul(V.cross(ax, v), si)), V.mul(ax, V.dot(ax, v) * (1 - co)));
+  };
+  const free = (k) => anim.depth?.[k] == null && P[k].d == null && Math.abs(P[k].s) < 0.97;
+  const pick = (k, score) => { // score(sg): größer = natürlicher
+    if (!free(k)) return;
+    const d = defSg(k), a = score(d), b = score(-d);
+    if (b > a + 0.25) out[k] = -d;
+  };
+  for (const s of ['N', 'F']) {
+    // Hüfte: Oberschenkel nicht weit hinter den Rumpf
+    if (!plane) pick('th' + s, (sg) => Math.min(0.3, V.dot(dir('th' + s, sg), ant)));
+    // Knie: Unterschenkel beugt zur Rückseite des Oberschenkels
+    const uT = dir('th' + s, sgOf('th' + s)), tAnt = carry(uT);
+    pick('sh' + s, (sg) => { const u = dir('sh' + s, sg); const bnd = V.sub(u, V.mul(uT, V.dot(u, uT))); return -V.dot(bnd, tAnt); });
+    // Ellbogen: Unterarm beugt zur Vorderseite des Oberarms
+    const uU = dir('ua' + s, sgOf('ua' + s)), aAnt = carry(uU);
+    pick('fa' + s, (sg) => { const u = dir('fa' + s, sg); const bnd = V.sub(u, V.mul(uU, V.dot(u, uU))); return V.dot(bnd, aAnt); });
+  }
+  return out;
 }
 
 // Requisiten: Klimmzugstange und Widerstandsband als Röhren { a, b, r, col }
@@ -627,7 +694,7 @@ export function createFigure(anim, opts = {}) {
   const canvas = h('canvas', { class: 'fig3d-canvas', role: 'img', 'aria-label': 'Übungsfigur' });
   const wrap = h('div', { class: 'fig3d' + (interactive ? ' interactive' : '') }, canvas);
   const view = {
-    yaw: opts.yaw ?? (mode === 'side' ? -28 : mode === 'top' ? -20 : mode === 'rear' ? 200 : 18),
+    yaw: opts.yaw ?? (mode === 'side' ? -28 : mode === 'top' ? -20 : mode === 'rear' ? -24 : 18),
     pitch: opts.pitch ?? (mode === 'top' ? 52 : 10),
     box: null, // wird erst beim ersten Zeichnen berechnet (spart Zeit in Listen)
   };

@@ -258,6 +258,9 @@ a { color: inherit; }
   content: ''; position: absolute; top: 0; left: 16px; right: 0; height: 1px; background: var(--sep);
 }
 .row.col { flex-direction: column; align-items: stretch; gap: 10px; padding: 14px 16px; }
+.row-inline { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.row-inline .select { max-width: 62%; }
+.voice-hint { line-height: 1.35; }
 .row-txt { display: flex; flex-direction: column; gap: 2px; flex: 1; min-width: 0; }
 .row-ico { width: 32px; height: 32px; border-radius: 9px; background: var(--bg-elev-2); display: grid; place-items: center; flex: none; }
 .row-action { color: var(--orange); font-weight: 500; }
@@ -567,6 +570,7 @@ body.playing::after { display: none; }
 .p-steps li::marker { color: var(--orange); font-weight: 700; }
 .p-tip { display: flex; gap: 8px; font-size: 0.875rem; color: var(--label-2); padding-bottom: 12px; }
 .p-tip .ico { color: var(--yellow); }
+.player > .p-controls { max-width: none; } /* volle Breite trotz negativer Ränder */
 .p-controls {
   position: sticky; bottom: 0; display: flex; align-items: center; justify-content: space-between; gap: 6px;
   margin: 0 calc(-1 * var(--gutter)); padding: 12px calc(var(--gutter) + 4px) calc(14px + var(--safe-b));

@@ -23,7 +23,8 @@ const KNEEL = { torso: 180, neck: 180, uaN: 5, faN: 10, uaF: -5, faF: 0, thN: 0,
 const HEELS = P(KNEEL, { thN: 72, thF: 70, uaN: 25, faN: 85, uaF: 22, faF: 82 });
 const PLANK = { torso: 97, neck: 100, uaN: 0, faN: 90, uaF: 3, faF: 92, thN: -83, shN: -83, ftN: [5, 1], thF: -82, shF: -82, ftF: [5, 1] };
 const SIDE = { torso: -90, neck: -100, hipOff: [0, -5], shOff: [0, -6], uaF: -95, faF: -90, uaN: [10, 0.5], faN: [70, 0.5], thN: 90, shN: 90, ftN: [10, 0.35], thF: 90, shF: 90, ftF: [10, 0.35] };
-const TOP_SIDE = { torso: -90, neck: -90, uaN: 5, faN: 5, uaF: 0, faF: 0, thN: 35, shN: 115, ftN: [115, 0.6], thF: 40, shF: 120, ftF: [120, 0.6] };
+// Seitlage von vorn, Hüften und Knie 90° gebeugt, unterer Arm vor der Brust, oberer Arm darauf
+const SIDE_BENT = { torso: -90, neck: -100, hipOff: [0, -5], shOff: [0, -6], uaF: [0, 0.15, 1], faF: [0, 0.15, 1], uaN: [180, -0.75, 1], faN: [180, -0.75, 1], thN: [90, 0.1, 1], shN: 90, ftN: [90, 0.3, 1], thF: [90, 0.1, 1], shF: 90, ftF: [90, 0.3, 1] };
 const SQUAT = { torso: 140, neck: 150, thN: 92, shN: -18, ftN: 90, thF: 90, shF: -20, ftF: 90, uaN: 95, faN: 92, uaF: 93, faF: 90 };
 const LUNGE_LOW = { torso: 105, neck: 110, thN: 90, shN: 0, ftN: 90, thF: -20, shF: -90, ftF: [-90, 0.8], uaN: 0, faN: 0, uaF: 3, faF: 0 };
 
@@ -118,9 +119,9 @@ export const EXERCISES = [
   },
   {
     id: 'open-book', name: 'Offenes Buch', cats: ['mobility', 'relax'], areas: ['back'], type: 'time', dur: 30, perSide: true,
-    steps: ['Seitlage, Knie angewinkelt, Arme gestreckt vor der Brust (Ansicht von oben).', 'Oberen Arm im Bogen zur anderen Seite öffnen, Blick folgt der Hand.', 'Knie bleiben aufeinander, langsam zurück.'],
+    steps: ['Seitlage, Knie angewinkelt, Arme gestreckt vor der Brust.', 'Oberen Arm im Bogen zur anderen Seite öffnen, Blick folgt der Hand.', 'Knie bleiben aufeinander, langsam zurück.'],
     tip: 'Ausatmen beim Öffnen – mit jeder Wiederholung etwas weiter.',
-    anim: { facing: 'plane', label: 'von oben', view: 'top', frames: [TOP_SIDE, P(TOP_SIDE, { uaN: [90, 0.25], faN: [90, 0.25], shOff: [0, -3] }), P(TOP_SIDE, { uaN: 178, faN: 178, shOff: [0, -6], neck: -110 })], arrows: ['wrN'], arrowSeg: [0, 2], focus: ['sc'], dur: 1200, hold: 350 },
+    anim: { label: 'von vorn', frames: [P(SIDE_BENT, { uaN: [180, -0.75, 1], faN: [180, -0.75, 1] }), P(SIDE_BENT, { uaN: 180, faN: 180 }), P(SIDE_BENT, { uaN: [180, 0.15, -1], faN: [180, 0.15, -1], neck: -94 })], anchor: 'hip', arrows: ['wrN'], arrowSeg: [0, 2], focus: ['sc'], dur: 1200, hold: 350 },
   },
   {
     id: 'cobra', name: 'Kobra', cats: ['mobility', 'stretch'], areas: ['back'], type: 'time', dur: 30,
@@ -206,7 +207,7 @@ export const EXERCISES = [
     id: 'clamshell', name: 'Clamshells', cats: ['strength'], areas: ['glutes', 'hip'], type: 'reps', reps: 15, rep: 2, perSide: true,
     steps: ['Seitlage, Knie angewinkelt, Füße aufeinander.', 'Obere Knie wie eine Muschel öffnen, Füße bleiben zusammen.', 'Langsam schließen.'],
     tip: 'Becken nicht nach hinten kippen lassen – die Bewegung ist klein.',
-    anim: { label: 'von vorn', frames: [P(SIDE, { thN: [100, 0.75], shN: [-80, 0.6], ftN: [-80, 0.3], thF: [100, 0.75], shF: [-80, 0.6], ftF: [-80, 0.3] }), P(SIDE, { thN: [150, 0.8], shN: [-18, 0.74], ftN: [-80, 0.3], thF: [100, 0.75], shF: [-80, 0.6], ftF: [-80, 0.3] })], anchor: 'hip', arrows: ['knN'], focus: ['hipN'], dur: 900, hold: 300 },
+    anim: { label: 'von vorn', depth: { shN: -1, shF: -1 }, frames: [P(SIDE, { thN: [92, 0.71], shN: [88, 0.71], ftN: [90, 0.7], thF: [90, 0.71], shF: [90, 0.71], ftF: [90, 0.7] }), P(SIDE, { thN: [127, 0.89], shN: [53, 0.89], ftN: [90, 0.7], thF: [90, 0.71], shF: [90, 0.71], ftF: [90, 0.7] })], anchor: 'hip', arrows: ['knN'], focus: ['hipN'], dur: 900, hold: 300 },
   },
   {
     id: 'donkey-kick', name: 'Donkey Kicks', cats: ['strength'], areas: ['glutes'], type: 'reps', reps: 12, rep: 2, perSide: true,
@@ -218,7 +219,7 @@ export const EXERCISES = [
     id: 'fire-hydrant', name: 'Fire Hydrants', cats: ['strength', 'mobility'], areas: ['glutes', 'hip'], type: 'reps', reps: 12, rep: 2, perSide: true,
     steps: ['Vierfüßlerstand (Ansicht von hinten).', 'Ein Knie gebeugt seitlich nach oben öffnen.', 'Langsam absenken, Rumpf bleibt ruhig.'],
     tip: 'Nicht zur Seite kippen – Gewicht bleibt mittig.',
-    anim: { depth: { torso: -1, neck: -1 }, label: 'von hinten', order: 'front', frames: [REAR_QUAD, P(REAR_QUAD, { thN: 92, shN: [0, 0.6] })], anchor: 'hip', arrows: ['knN'], focus: ['hipN'], dur: 900, hold: 250 },
+    anim: { depth: { torso: -1, neck: -1 }, label: 'von hinten', order: 'front', frames: [REAR_QUAD, P(REAR_QUAD, { thN: 92, shN: [0, 0.15] })], anchor: 'hip', arrows: ['knN'], focus: ['hipN'], dur: 900, hold: 250 },
   },
   {
     id: 'squat', name: 'Kniebeugen', cats: ['strength'], areas: ['legs', 'glutes'], type: 'reps', reps: 15, rep: 3,
@@ -284,7 +285,7 @@ export const EXERCISES = [
     id: 'y-w-raise', name: 'Y-W-Zug in Bauchlage', cats: ['strength', 'pullup'], areas: ['back'], type: 'reps', reps: 10, rep: 4,
     steps: ['Bauchlage, Stirn über der Matte, Arme schräg nach vorn (Y).', 'Arme anheben und die Ellbogen nach hinten zu den Rippen ziehen (W).', 'Schulterblätter zusammen, dann wieder nach vorn strecken.'],
     tip: 'Super gegen Rundrücken – Schultern bleiben weg von den Ohren.',
-    anim: { frames: [P(PRONE, { torso: 93, neck: 97, uaN: 106, faN: 106, uaF: 104, faF: 104 }), P(PRONE, { torso: 95, neck: 98, uaN: -125, faN: 125, uaF: -123, faF: 123 })], anchor: 'hip', arrows: ['wrN'], focus: ['sc'], dur: 1100, hold: 400 },
+    anim: { frames: [P(PRONE, { torso: 93, neck: 97, uaN: 106, faN: 106, uaF: 104, faF: 104 }), P(PRONE, { torso: 95, neck: 98, uaN: [-120, 0.8], faN: 102, uaF: [-118, 0.8], faF: 100 })], anchor: 'hip', arrows: ['wrN'], focus: ['sc'], dur: 1100, hold: 400 },
   },
 
   // ================= KLIMMZUG =================
@@ -395,9 +396,9 @@ export const EXERCISES = [
   },
   {
     id: 'quad-side', name: 'Oberschenkel-Dehnung in Seitlage', cats: ['stretch'], areas: ['legs', 'knee', 'hip'], type: 'time', dur: 30, perSide: true,
-    steps: ['Seitlage, unteres Bein angewinkelt (Ansicht von oben).', 'Oberen Fuß greifen und die Ferse Richtung Po ziehen.', 'Hüfte leicht nach vorn schieben.'],
+    steps: ['Seitlage, unteres Bein angewinkelt.', 'Oberen Fuß greifen und die Ferse Richtung Po ziehen.', 'Hüfte leicht nach vorn schieben.'],
     tip: 'Knie bleiben auf gleicher Höhe – kein Hohlkreuz.',
-    anim: { facing: 'plane', label: 'von oben', view: 'top', frames: [P(TOP_SIDE, { thN: 90, shN: 90, ftN: [90, 0.6], uaN: 60, faN: 60 }), P(TOP_SIDE, { thN: 100, shN: -75, ftN: [-75, 0.6], uaN: 85, faN: 90 })], arrows: ['anN'], focus: ['knN'], dur: 1500, holds: [400, 2200] },
+    anim: { label: 'von vorn', frames: [P(SIDE_BENT, { thN: 90, shN: 90, ftN: [90, 0.35, 1], uaN: [85, 0.95], faN: [85, 0.95] }), P(SIDE_BENT, { thN: 92, shN: [-88, 0.9, -1], ftN: [-88, 0.35, -1], uaN: [80, 0.97, -1], faN: [80, 0.97, -1] })], anchor: 'hip', arrows: ['anN'], focus: ['knN'], dur: 1500, holds: [400, 2200] },
   },
   {
     id: 'seated-fold', name: 'Vorbeuge im Sitzen', cats: ['stretch', 'relax'], areas: ['legs', 'back'], type: 'time', dur: 30,

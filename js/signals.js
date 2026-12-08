@@ -104,11 +104,11 @@ export function vibrate(pattern) {
 }
 
 // ==================== Sprachausgabe ====================
-// Browser können nur Stimmen nutzen, die auf dem Gerät installiert sind. Wir wählen
-// ausschließlich männliche, möglichst natürlich klingende deutsche Stimmen. Ist keine installiert,
-// bleibt die Ansage stumm (statt mit einer Frauenstimme zu sprechen).
+// Browser können nur Stimmen nutzen, die auf dem Gerät installiert sind. Gewählt wird eine männliche
+// oder weibliche, möglichst natürlich klingende deutsche Stimme (Einstellung voiceGender). Ist keine
+// des gewählten Geschlechts installiert, spricht ersatzweise die beste andere deutsche Stimme.
 const MALE = /\b(stefan|conrad|killian|kilian|markus|yannick|martin|viktor|eddy|reed|rocko|grandpa|florian|jonas|ralf|christoph|bernd|klaus|kasper|hans|daniel|thomas|michael|lukas|felix|christian|matthias|male|männlich)\b/i;
-const FEMALE = /\b(anna|petra|helena|hedda|katja|marlene|vicki|sandy|shelley|flo|amala|seraphina|louisa|elke|gisela|tanja|ingrid|female|weiblich)\b|google deutsch/i;
+const FEMALE = /\b(anna|petra|helena|hedda|katja|marlene|vicki|sandy|shelley|flo|amala|seraphina|louisa|elke|gisela|tanja|ingrid|grandma|female|weiblich)\b|google deutsch/i;
 const QUALITY = /natural|neural|premium|enhanced|erweitert|siri/i;
 
 export function genderOf(v) {
@@ -117,11 +117,13 @@ export function genderOf(v) {
   return 'unknown';
 }
 
-function score(v) {
+const wantedGender = () => (store.settings.voiceGender === 'female' ? 'female' : 'male');
+
+function score(v, g) {
   let s = 0;
-  const g = genderOf(v);
-  if (g === 'male') s += 100;
-  if (g === 'female') s -= 100;
+  const vg = genderOf(v);
+  if (vg === g) s += 100;
+  else if (vg !== 'unknown') s -= 100;
   if (QUALITY.test(v.name)) s += 30;
   if (/online/i.test(v.name)) s += 10; // Edge: natürliche Online-Stimmen
   if (v.localService) s += 5;
@@ -129,29 +131,34 @@ function score(v) {
   return s;
 }
 
-export function germanVoices() {
-  if (!('speechSynthesis' in window)) return [];
-  return speechSynthesis.getVoices()
-    .filter((v) => v.lang && v.lang.toLowerCase().startsWith('de') && genderOf(v) === 'male')
-    .sort((a, b) => score(b) - score(a));
+const allGerman = () => ('speechSynthesis' in window
+  ? speechSynthesis.getVoices().filter((v) => v.lang && v.lang.toLowerCase().startsWith('de')) : []);
+
+// Deutsche Stimmen des gewählten Geschlechts (beste zuerst)
+export function germanVoices(g = wantedGender()) {
+  return allGerman().filter((v) => genderOf(v) === g).sort((a, b) => score(b, g) - score(a, g));
 }
 
 let voice = null;
 function pickVoice() {
-  const vs = germanVoices();
+  const g = wantedGender();
+  const vs = germanVoices(g);
   const wanted = store.settings.voiceName;
-  voice = (wanted && vs.find((v) => v.name === wanted)) || vs[0] || null;
+  voice = (wanted && vs.find((v) => v.name === wanted)) || vs[0]
+    || allGerman().sort((a, b) => score(b, g) - score(a, g))[0] || null; // Ersatz: andere deutsche Stimme
 }
 if ('speechSynthesis' in window) {
   pickVoice();
   speechSynthesis.addEventListener?.('voiceschanged', pickVoice);
 }
 export const currentVoice = () => { pickVoice(); return voice; };
+// true, wenn eine Stimme des gewählten Geschlechts installiert ist
+export const hasWantedVoice = () => germanVoices().length > 0;
 
 export function speak(text, { interrupt = true } = {}) {
   if (!store.settings.voice || !('speechSynthesis' in window) || !text) return;
   pickVoice();
-  if (!voice) return; // keine männliche deutsche Stimme auf dem Gerät
+  if (!voice) return; // keine deutsche Stimme auf dem Gerät
   if (interrupt) speechSynthesis.cancel();
   const u = new SpeechSynthesisUtterance(text);
   u.lang = voice.lang || 'de-DE';

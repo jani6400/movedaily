@@ -20,7 +20,14 @@ export const DEFAULTS = {
   curve: 0, hipOff: [0, 0], shOff: [0, 0],
 };
 
-const seg = (v) => (Array.isArray(v) ? { a: v[0], s: v[1] } : { a: v, s: 1 });
+// Glied: Winkel a, sichtbare Länge s (negativ = Gegenrichtung) und optional die Tiefenrichtung
+// (3. Wert: +1 zur Kamera, −1 von ihr weg) – als vorzeichenbehafteter Tiefenanteil d gespeichert.
+const seg = (v) => {
+  if (!Array.isArray(v)) return { a: v, s: 1 };
+  const o = { a: v[0], s: v[1] };
+  if (v[2] != null) o.d = Math.sign(v[2]) * Math.sqrt(Math.max(0, 1 - Math.min(1, v[1] * v[1])));
+  return o;
+};
 
 export function normalizePose(p) {
   const q = { ...DEFAULTS, ...p };
@@ -42,7 +49,14 @@ export function lerpPose(A, B, t) {
     hipOff: [lerp(A.hipOff[0], B.hipOff[0], t), lerp(A.hipOff[1], B.hipOff[1], t)],
     shOff: [lerp(A.shOff[0], B.shOff[0], t), lerp(A.shOff[1], B.shOff[1], t)],
   };
-  for (const k of SEGS) o[k] = { a: lerpAngle(A[k].a, B[k].a, t), s: lerp(A[k].s, B[k].s, t) };
+  for (const k of SEGS) {
+    o[k] = { a: lerpAngle(A[k].a, B[k].a, t), s: lerp(A[k].s, B[k].s, t) };
+    // Tiefe stetig überblenden (z. B. Arm schwenkt von vorn über oben nach hinten)
+    if (A[k].d != null || B[k].d != null) {
+      const dOf = (X, Y) => X.d ?? Math.sign(Y.d) * Math.sqrt(Math.max(0, 1 - X.s * X.s));
+      o[k].d = lerp(dOf(A[k], B[k]), dOf(B[k], A[k]), t);
+    }
+  }
   return o;
 }
 

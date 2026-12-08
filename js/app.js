@@ -6,7 +6,7 @@ import { createFigure, setFigureGender } from './figure3d.js';
 import { store, dateKey } from './storage.js';
 import { generate, dailyWorkout, swapItem, singleWorkout, DURATIONS, FOCI } from './generator.js';
 import { startPlayer, estimateText } from './player.js';
-import { unlockAudio, speak, voiceAvailable, germanVoices, currentVoice, preview as previewSounds } from './signals.js';
+import { unlockAudio, speak, voiceAvailable, germanVoices, currentVoice, hasWantedVoice, preview as previewSounds } from './signals.js';
 import { h, icon, toast, confirmDialog, sheet, CAT_ICON, countUp } from './ui.js';
 import { MEDITATIONS, MED_FOCI, ytUrl, ytThumb } from './meditations.js';
 
@@ -450,15 +450,20 @@ function historyView() {
 // ---------- Einstellungen ----------
 function voiceRow() {
   const select = h('select', { class: 'select', 'aria-label': 'Stimme' });
+  const hint = h('p', { class: 'secondary small voice-hint' });
+  const label = (v) => v.name.replace(/^Microsoft |\s*-\s*German.*$|\s*\(.*?\)/g, '');
   const fill = () => {
+    const female = store.settings.voiceGender === 'female';
     const vs = germanVoices();
     const auto = currentVoice();
-    const label = (v) => v.name.replace(/^Microsoft |\s*-\s*German.*$|\s*\(.*?\)/g, '');
     select.replaceChildren(
       h('option', { value: '' }, `Automatisch${auto && !store.settings.voiceName ? ` (${label(auto)})` : ''}`),
       ...vs.map((v) => h('option', { value: v.name, selected: v.name === store.settings.voiceName }, label(v))),
     );
-    if (!vs.length) select.append(h('option', { disabled: true }, 'Keine männliche deutsche Stimme gefunden'));
+    hint.textContent = hasWantedVoice() ? ''
+      : `Keine ${female ? 'weibliche' : 'männliche'} deutsche Stimme installiert – es spricht vorerst ${auto ? `„${label(auto)}“` : 'keine Stimme'}. `
+        + `iPhone: Einstellungen › Bedienungshilfen › Gesprochene Inhalte › Stimmen › Deutsch › ${female ? '„Anna“ oder „Helena“' : '„Markus“ oder „Yannick“'} laden.`;
+    hint.hidden = !hint.textContent;
   };
   fill();
   speechSynthesis.addEventListener?.('voiceschanged', fill);
@@ -467,7 +472,19 @@ function voiceRow() {
     unlockAudio();
     speak('Hallo! So klinge ich als deine Trainingsstimme.');
   });
-  return h('label', { class: 'row' }, [h('div', { class: 'row-txt' }, [h('span', {}, 'Stimme'), h('span', { class: 'secondary small' }, 'nur männliche Stimmen')]), select]);
+  const gender = segmented(['male', 'female'], store.settings.voiceGender === 'female' ? 'female' : 'male', 'Stimme', (v) => {
+    store.setSetting('voiceGender', v);
+    store.setSetting('voiceName', '');
+    fill();
+    unlockAudio();
+    speak('Hallo! So klinge ich als deine Trainingsstimme.');
+  }, (v) => (v === 'male' ? 'Männlich' : 'Weiblich'));
+  return h('div', { class: 'row col' }, [
+    h('span', {}, 'Stimme'),
+    gender,
+    h('label', { class: 'row-inline' }, [h('span', { class: 'secondary small' }, 'Sprecher'), select]),
+    hint,
+  ]);
 }
 
 let installEvent = null;
@@ -507,7 +524,7 @@ function settingsView() {
       voiceAvailable() ? toggle('voice', 'Sprachansage', 'Sagt die nächste Übung an') : null,
       voiceAvailable() ? voiceRow() : null,
       voiceAvailable() ? action('Ansage testen', () => { unlockAudio(); speak('Als Nächstes: Taube. Vierzig Sekunden pro Seite. Atme ruhig in die Dehnung.'); }) : null,
-    ], 'Die Ansage nutzt nur männliche Stimmen – ist keine installiert, bleibt sie stumm. Welche Stimmen es gibt, hängt vom Gerät ab. Auf dem iPhone klingen „Erweitert“- oder „Premium“-Stimmen am natürlichsten: Einstellungen › Bedienungshilfen › Gesprochene Inhalte › Stimmen › Deutsch, z. B. „Markus“ oder „Yannick“ laden.'),
+    ], 'Welche Stimmen es gibt, hängt vom Gerät ab. Auf dem iPhone ist meist nur eine weibliche Stimme vorinstalliert; männliche und besonders natürliche „Erweitert“- oder „Premium“-Stimmen lassen sich kostenlos laden: Einstellungen › Bedienungshilfen › Gesprochene Inhalte › Stimmen › Deutsch.'),
     group('Workouts', [
       toggle('wall', 'Übungen mit Wand', 'z. B. Wall Sit oder Couch Stretch'),
       choice('rest', 'Vorbereitung zwischen Übungen', [5, 10, 15, 20], 's'),

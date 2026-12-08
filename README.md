@@ -75,11 +75,14 @@ Dann `http://localhost:5173` öffnen. (Direktes Öffnen der `index.html` per Dop
 | `tools/mh_build.py` | Baut `models/` aus den MakeHuman-Dateien (Basisnetz, Ziele, Gewichte, Haut, Haare, Augen) |
 | `tools/snap.js` | Entwicklungs-Helfer: Figur als Bild exportieren |
 | `tools/shots.js` | Entwicklungs-Helfer: Referenzpose aus mehreren Blickwinkeln exportieren |
+| `tools/sheet.js` | Entwicklungs-Helfer: Kontaktbogen (Übungen × Phasen × Blickwinkel) zum Prüfen der Posen |
 
 ### Neue Übung hinzufügen
 
 In `js/exercises.js` einen Eintrag in `EXERCISES` ergänzen. Posen werden über Gelenkwinkel beschrieben
-(0° = nach unten, 90° = nach vorn/rechts, 180° = nach oben). Am einfachsten eine ähnliche Übung kopieren
+(0° = nach unten, 90° = nach vorn/rechts, 180° = nach oben). Ein Glied als `[winkel, länge, tiefe]` angeben: `länge` < 1 heißt verkürzt gezeichnet
+(negativ = Gegenrichtung), `tiefe` +1 zeigt zur Kamera, −1 von ihr weg. Ohne Angabe wählt die 3D-Figur die
+anatomisch mögliche Richtung (Knie beugen nach hinten, Ellbogen nach vorn). Am einfachsten eine ähnliche Übung kopieren
 und in `tools/gallery.html?only=deine-id&cols=1` live anpassen.
 
 ---

@@ -11,7 +11,8 @@ const DEFAULT_SETTINGS = {
   dailyMinutes: 5,
   lastMinutes: 5,
   lastFocus: 'stretch',
-  voiceName: '', // leer = automatisch die beste (männliche) Stimme
+  voiceGender: 'male', // 'male' | 'female'
+  voiceName: '', // leer = automatisch die beste Stimme des gewählten Geschlechts
   figure: 'm', // Figur: 'm' = männlich, 'f' = weiblich
 };
 
