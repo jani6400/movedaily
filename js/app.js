@@ -6,7 +6,7 @@ import { createFigure, setFigureGender } from './figure3d.js';
 import { store, dateKey } from './storage.js';
 import { generate, dailyWorkout, swapItem, singleWorkout, DURATIONS, FOCI } from './generator.js';
 import { startPlayer, estimateText } from './player.js';
-import { unlockAudio, speak, voiceAvailable, germanVoices, currentVoice, hasWantedVoice, preview as previewSounds } from './signals.js';
+import { unlockAudio, speak, voiceAvailable, allGermanVoices, currentVoice, hasWantedVoice, genderOf, qualityOf, voiceId, watchVoices, preview as previewSounds } from './signals.js';
 import { h, icon, toast, confirmDialog, sheet, CAT_ICON, countUp } from './ui.js';
 import { MEDITATIONS, MED_FOCI, ytUrl, ytThumb } from './meditations.js';
 
@@ -451,22 +451,45 @@ function historyView() {
 function voiceRow() {
   const select = h('select', { class: 'select', 'aria-label': 'Stimme' });
   const hint = h('p', { class: 'secondary small voice-hint' });
-  const label = (v) => v.name.replace(/^Microsoft |\s*-\s*German.*$|\s*\(.*?\)/g, '');
-  const fill = () => {
-    const female = store.settings.voiceGender === 'female';
-    const vs = germanVoices();
+  const base = (v) => v.name.replace(/^Microsoft |\s*-\s*German.*$|\s*\(.*\)\s*$/g, '').trim() || v.name;
+  const label = (v) => { const q = qualityOf(v); return q && !base(v).includes(q) ? `${base(v)} · ${q}` : base(v); };
+  const GROUPS = { male: 'Männlich', female: 'Weiblich', unknown: 'Weitere Stimmen' };
+  let sig = '';
+  const fill = (force = true) => {
+    const g = store.settings.voiceGender === 'female' ? 'female' : 'male';
+    const all = allGermanVoices(g);
+    const nsig = g + store.settings.voiceName + all.map(voiceId).join('|');
+    if (!force && nsig === sig) return; // nichts Neues: das geöffnete Auswahlfeld nicht stören
+    sig = nsig;
     const auto = currentVoice();
+    const chosen = store.settings.voiceName;
+    // gleich klingende Namen unterscheidbar machen (z. B. zweimal „Anna“ ohne Qualitätsangabe)
+    const count = {};
+    for (const v of all) count[label(v)] = (count[label(v)] || 0) + 1;
+    const seen = {};
+    const text = (v) => { const l = label(v); if (count[l] < 2) return l; seen[l] = (seen[l] || 0) + 1; return seen[l] === 1 ? `${l} · Standard` : `${l} · ${seen[l]}`; };
+    const opt = (v) => h('option', { value: voiceId(v), selected: chosen && (voiceId(v) === chosen || v.name === chosen) }, text(v));
+    const order = [g, g === 'male' ? 'female' : 'male', 'unknown'];
     select.replaceChildren(
-      h('option', { value: '' }, `Automatisch${auto && !store.settings.voiceName ? ` (${label(auto)})` : ''}`),
-      ...vs.map((v) => h('option', { value: v.name, selected: v.name === store.settings.voiceName }, label(v))),
+      h('option', { value: '' }, `Automatisch${auto && !chosen ? ` (${label(auto)})` : ''}`),
+      ...order.map((k) => { const vs = all.filter((v) => genderOf(v) === k); return vs.length ? h('optgroup', { label: GROUPS[k] }, vs.map(opt)) : null; }).filter(Boolean),
     );
-    hint.textContent = hasWantedVoice() ? ''
-      : `Keine ${female ? 'weibliche' : 'männliche'} deutsche Stimme installiert – es spricht vorerst ${auto ? `„${label(auto)}“` : 'keine Stimme'}. `
-        + `iPhone: Einstellungen › Bedienungshilfen › Gesprochene Inhalte › Stimmen › Deutsch › ${female ? '„Anna“ oder „Helena“' : '„Markus“ oder „Yannick“'} laden.`;
+    const female = g === 'female';
+    hint.textContent = !all.length ? 'Keine deutsche Stimme gefunden. iPhone: Einstellungen › Bedienungshilfen › Gesprochene Inhalte › Stimmen › Deutsch – dort eine Stimme laden und die App neu öffnen.'
+      : hasWantedVoice() ? ''
+      : `Keine ${female ? 'weibliche' : 'männliche'} deutsche Stimme installiert – es spricht vorerst „${label(auto)}“. `
+        + `iPhone: Einstellungen › Bedienungshilfen › Gesprochene Inhalte › Stimmen › Deutsch › ${female ? '„Anna“ oder „Helena“' : '„Markus“, „Martin“ oder „Yannick“'} laden.`;
     hint.hidden = !hint.textContent;
   };
   fill();
-  speechSynthesis.addEventListener?.('voiceschanged', fill);
+  let stop = null, mounted = false;
+  stop = watchVoices(() => {
+    if (select.isConnected) mounted = true;
+    else if (mounted) { stop?.(); return; } // Einstellungen verlassen
+    fill(false);
+  });
+  // Safari lädt die Liste manchmal erst beim Antippen nach
+  select.addEventListener('focus', () => fill(false));
   select.addEventListener('change', () => {
     store.setSetting('voiceName', select.value);
     unlockAudio();

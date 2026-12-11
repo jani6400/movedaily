@@ -18,6 +18,7 @@ export const DEFAULTS = {
   uaN: 0, faN: 0, uaF: 0, faF: 0,
   thN: 0, shN: 0, ftN: 90, thF: 0, shF: 0, ftF: 90,
   curve: 0, hipOff: [0, 0], shOff: [0, 0],
+  rt: 0.5, // Kontaktstelle auf der Faszienrolle / dem Ball (0 = Segmentanfang, 1 = Ende), siehe anim.roll
 };
 
 // Glied: Winkel a, sichtbare Länge s (negativ = Gegenrichtung) und optional die Tiefenrichtung
@@ -31,7 +32,7 @@ const seg = (v) => {
 
 export function normalizePose(p) {
   const q = { ...DEFAULTS, ...p };
-  const out = { curve: q.curve, hipOff: [...q.hipOff], shOff: [...q.shOff] };
+  const out = { curve: q.curve, hipOff: [...q.hipOff], shOff: [...q.shOff], rt: q.rt };
   for (const k of SEGS) out[k] = seg(q[k]);
   return out;
 }
@@ -48,6 +49,7 @@ export function lerpPose(A, B, t) {
     curve: lerp(A.curve, B.curve, t),
     hipOff: [lerp(A.hipOff[0], B.hipOff[0], t), lerp(A.hipOff[1], B.hipOff[1], t)],
     shOff: [lerp(A.shOff[0], B.shOff[0], t), lerp(A.shOff[1], B.shOff[1], t)],
+    rt: lerp(A.rt ?? 0.5, B.rt ?? 0.5, t),
   };
   for (const k of SEGS) {
     o[k] = { a: lerpAngle(A[k].a, B[k].a, t), s: lerp(A[k].s, B[k].s, t) };
@@ -97,10 +99,31 @@ const BODY_KEYS = ['hipN', 'hipF', 'sc', 'soN', 'soF', 'spine', 'elN', 'wrN', 'e
 const PR = { hip: 6.5, hipN: 6.5, hipF: 6.5, sc: 6.5, soN: 5.5, soF: 5.5, spine: 6.5, elN: 4, elF: 4, wrN: 4.2, wrF: 4.2, knN: 5, knF: 5, anN: 3.6, anF: 3.6, toN: 2.4, toF: 2.4 };
 const STROKE = 4.5;
 
-function groundY(pts) {
+function groundY(pts, roll) {
   let m = pts.head[1] + LEN.head;
   for (const k of BODY_KEYS) m = Math.max(m, pts[k][1] + PR[k]);
+  if (roll?.floorY != null) m = Math.max(m, roll.floorY); // liegt auf der Rolle / dem Ball
   return m;
+}
+
+// Faszienrolle oder Ball. anim.roll = { seg: [von, nach], r, lim, ball, wall }
+//   seg: Körpersegment, das aufliegt; Pose-Wert rt = Stelle darauf (0…1)
+//   r: Radius (Rolle 7,5 / Ball 3,4), lim: Dicke des Körperteils über der Kontaktstelle
+//   wall: 'back' | 'front' = Ball zwischen Rücken bzw. Brust und Wand (sonst liegt er am Boden)
+export function rollGeo(pts, anim, rt = 0.5) {
+  const R = anim.roll;
+  if (!R) return null;
+  const A = pts[R.seg[0]], B = pts[R.seg[1]];
+  const c = [A[0] + (B[0] - A[0]) * rt, A[1] + (B[1] - A[1]) * rt];
+  const r = R.r ?? (R.ball ? 3.4 : 7.5);
+  const lim = R.lim ?? 5;
+  if (R.wall) {
+    const dx = B[0] - A[0], dy = B[1] - A[1], L = Math.hypot(dx, dy) || 1;
+    const sg = (anim.mirrored ? -1 : 1) * (R.wall === 'front' ? -1 : 1);
+    const n = [(sg * dy) / L, (-sg * dx) / L]; // Rückseite (bzw. Vorderseite) des Rumpfs
+    return { c: [c[0] + n[0] * (lim + r), c[1] + n[1] * (lim + r)], r, ball: !!R.ball, wallX: c[0] + n[0] * (lim + 2 * r) };
+  }
+  return { c: [c[0], c[1] + lim + r], r, ball: !!R.ball, floorY: c[1] + lim + 2 * r };
 }
 
 // Klimmzugstange: Höhe über dem Boden; Griffpunkt = etwas jenseits des Handgelenks
@@ -128,11 +151,13 @@ export function place(P, anim) {
     const g = gripPt(pts, 'N');
     dx = -g[0]; dy = -barH(anim) - g[1];
   } else {
-    const a = pts[anim.anchor || 'hip'];
+    const roll = rollGeo(pts, anim, P.rt);
+    const a = anim.anchor === 'roll' ? roll.c : pts[anim.anchor || 'hip'];
     dx = -a[0];
-    dy = anim.view === 'top' ? -a[1] : -groundY(pts);
+    dy = anim.view === 'top' ? -a[1] : -groundY(pts, roll);
   }
   for (const k in pts) pts[k] = [pts[k][0] + dx, pts[k][1] + dy];
+  if (anim.roll) pts.roll = rollGeo(pts, anim, P.rt);
   return pts;
 }
 
@@ -156,12 +181,18 @@ export function prepare(anim) {
   const holds = anim.holds || frames.map(() => anim.hold ?? 450);
 
   // Bounding-Box über alle Zwischenposen
-  let minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity;
+  let minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity, wallX = null;
   const grow = (pts) => {
     for (const k of BODY_KEYS.concat(['hip'])) {
       const r = (PR[k] || STROKE) + 1.5;
       minX = Math.min(minX, pts[k][0] - r); maxX = Math.max(maxX, pts[k][0] + r);
       minY = Math.min(minY, pts[k][1] - r); maxY = Math.max(maxY, pts[k][1] + r);
+    }
+    if (pts.roll) {
+      const { c, r } = pts.roll;
+      minX = Math.min(minX, c[0] - r - 1); maxX = Math.max(maxX, c[0] + r + 1);
+      minY = Math.min(minY, c[1] - r - 1); maxY = Math.max(maxY, c[1] + r + 1);
+      if (pts.roll.wallX != null) wallX = pts.roll.wallX;
     }
     const h = pts.head;
     minX = Math.min(minX, h[0] - LEN.head); maxX = Math.max(maxX, h[0] + LEN.head);
@@ -175,18 +206,21 @@ export function prepare(anim) {
     const bx = anim.bar === 'hang' ? 0 : anim.barX || 0;
     minX = Math.min(minX, bx - 6); maxX = Math.max(maxX, bx + 6); minY = Math.min(minY, -barH(anim) - 8);
   }
-  const body = { minX, maxX, minY, maxY };
+  const body = { minX, maxX, minY, maxY, wallX };
   const prep = { frames, seq, T, holds, body };
   prepCache.set(anim, prep);
   return prep;
 }
 
+// Wandfläche (x): am Ball, sonst knapp neben dem Körper
+export const wallFace = (anim, b) => (b.wallX != null ? b.wallX : anim.wall === 'left' ? b.minX - 2 : b.maxX + 2);
+
 function viewBox(anim, body, aspect) {
   const pad = 12;
   let x0 = body.minX - pad, x1 = body.maxX + pad;
   let y0 = body.minY - pad, y1 = anim.view === 'top' ? body.maxY + pad : 10;
-  if (anim.wall === 'left') x0 = body.minX - 14;
-  if (anim.wall === 'right') x1 = body.maxX + 14;
+  if (anim.wall === 'left') x0 = Math.min(body.minX, wallFace(anim, body)) - 12;
+  if (anim.wall === 'right') x1 = Math.max(body.maxX, wallFace(anim, body)) + 12;
   let w = x1 - x0, h = y1 - y0;
   if (w / h < aspect) {
     const nw = h * aspect; x0 -= (nw - w) / 2; w = nw;
@@ -619,7 +653,7 @@ export function createFigure(anim, opts = {}) {
     el('rect', { x: fmt(b.minX - 10), y: 0.4, width: fmt(b.maxX - b.minX + 20), height: 4, rx: 2, class: 'mat' }, props);
     if (anim.bar) el('circle', { cx: fmt(anim.bar === 'hang' ? 0 : anim.barX || 0), cy: -barH(anim), r: 2.6, class: 'bar' }, props);
     if (anim.wall) {
-      const x = anim.wall === 'left' ? b.minX - 2 : b.maxX + 2;
+      const x = wallFace(anim, b);
       const w = 7;
       el('rect', { x: fmt(anim.wall === 'left' ? x - w : x), y: fmt(vb.y0 - 2), width: w, height: fmt(-vb.y0 + 2), class: 'wall' }, props);
     }
@@ -644,6 +678,7 @@ export function createFigure(anim, opts = {}) {
 
   const gBand = el('g', { class: 'bands' }, svg);
   const bands = (anim.band || []).map(() => el('line', { class: 'band' }, gBand));
+  const rollEl = anim.roll ? el('circle', { class: anim.roll.ball ? 'ball' : 'roller', fill: anim.roll.ball ? '#C8D84A' : '#3A6FB0' }, gBand) : null;
   const gb = el('g', { class: 'body' }, svg);
   const body = buildBody(gb, anim.order);
   const st = figStyle(anim);
@@ -654,6 +689,7 @@ export function createFigure(anim, opts = {}) {
   const render = (P) => {
     const p = place(P, anim);
     drawBody(body, p, st, target);
+    if (rollEl && p.roll) { rollEl.setAttribute('cx', fmt(p.roll.c[0])); rollEl.setAttribute('cy', fmt(p.roll.c[1])); rollEl.setAttribute('r', fmt(p.roll.r)); }
     (anim.band || []).forEach(([a, b], i) => {
       const A = propPoint(p, anim, a), B = propPoint(p, anim, b);
       bands[i].setAttribute('x1', fmt(A[0])); bands[i].setAttribute('y1', fmt(A[1]));
@@ -710,7 +746,7 @@ export function mirror(p) {
   const q = { ...DEFAULTS, ...p };
   const neg = (v) => (Array.isArray(v) ? [-v[0], v[1]] : -v);
   const o = {
-    torso: neg(q.torso), neck: neg(q.neck), curve: -q.curve,
+    torso: neg(q.torso), neck: neg(q.neck), curve: -q.curve, rt: q.rt,
     hipOff: [q.hipOff[0], -q.hipOff[1]], shOff: [q.shOff[0], -q.shOff[1]],
   };
   for (const s of ['ua', 'fa', 'th', 'sh', 'ft']) {

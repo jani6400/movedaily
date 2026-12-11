@@ -157,14 +157,30 @@ export function vibrate(pattern) {
 // Browser können nur Stimmen nutzen, die auf dem Gerät installiert sind. Gewählt wird eine männliche
 // oder weibliche, möglichst natürlich klingende deutsche Stimme (Einstellung voiceGender). Ist keine
 // des gewählten Geschlechts installiert, spricht ersatzweise die beste andere deutsche Stimme.
-const MALE = /\b(stefan|conrad|killian|kilian|markus|yannick|martin|viktor|eddy|reed|rocko|grandpa|florian|jonas|ralf|christoph|bernd|klaus|kasper|hans|daniel|thomas|michael|lukas|felix|christian|matthias|male|männlich)\b/i;
-const FEMALE = /\b(anna|petra|helena|hedda|katja|marlene|vicki|sandy|shelley|flo|amala|seraphina|louisa|elke|gisela|tanja|ingrid|grandma|female|weiblich)\b|google deutsch/i;
+// iPhone: Normale und erweiterte Variante einer Stimme heißen oft gleich („Anna“) und unterscheiden sich
+// nur in voiceURI (…compact… / …enhanced… / …premium…). Deshalb wird die Auswahl über voiceURI gespeichert.
+const MALE = /\b(stefan|conrad|killian|kilian|markus|yannick|martin|viktor|eddy|reed|rocko|grandpa|florian|jonas|ralf|christoph|bernd|klaus|kasper|hans|daniel|thomas|michael|lukas|felix|christian|matthias|male|männlich)\b|siri_male/i;
+const FEMALE = /\b(anna|petra|helena|hedda|katja|marlene|vicki|sandy|shelley|flo|amala|seraphina|louisa|elke|gisela|tanja|ingrid|grandma|female|weiblich)\b|siri_female|google deutsch/i;
 const QUALITY = /natural|neural|premium|enhanced|erweitert|siri/i;
 
+const idOf = (v) => v.voiceURI || v.name;
+export const voiceId = idOf;
+
 export function genderOf(v) {
-  if (MALE.test(v.name)) return 'male';
-  if (FEMALE.test(v.name)) return 'female';
+  const s = `${v.name} ${v.voiceURI || ''}`;
+  if (FEMALE.test(s)) return 'female'; // zuerst: „female“ enthält „male“
+  if (MALE.test(s)) return 'male';
   return 'unknown';
+}
+
+// Qualitätsstufe (iPhone/Mac: compact < enhanced < premium; Edge: Online-Stimmen sind natürlicher)
+export function qualityOf(v) {
+  const s = `${v.name} ${v.voiceURI || ''}`;
+  if (/premium/i.test(s)) return 'Premium';
+  if (/enhanced|erweitert/i.test(s)) return 'Erweitert';
+  if (/natural|neural|online/i.test(s)) return 'Natürlich';
+  if (/siri/i.test(s)) return 'Siri';
+  return '';
 }
 
 const wantedGender = () => (store.settings.voiceGender === 'female' ? 'female' : 'male');
@@ -174,28 +190,44 @@ function score(v, g) {
   const vg = genderOf(v);
   if (vg === g) s += 100;
   else if (vg !== 'unknown') s -= 100;
-  if (QUALITY.test(v.name)) s += 30;
+  const q = qualityOf(v);
+  if (q === 'Premium') s += 40;
+  else if (q) s += 30;
   if (/online/i.test(v.name)) s += 10; // Edge: natürliche Online-Stimmen
   if (v.localService) s += 5;
   if (/de-DE/i.test(v.lang)) s += 3;
+  if (v.default) s += 1;
   return s;
 }
 
-const allGerman = () => ('speechSynthesis' in window
-  ? speechSynthesis.getVoices().filter((v) => v.lang && v.lang.toLowerCase().startsWith('de')) : []);
+const allGerman = () => {
+  if (!('speechSynthesis' in window)) return [];
+  const seen = new Set();
+  return speechSynthesis.getVoices().filter((v) => {
+    if (!v.lang || !v.lang.replace('_', '-').toLowerCase().startsWith('de')) return false;
+    const id = idOf(v);
+    if (seen.has(id)) return false;
+    seen.add(id);
+    return true;
+  });
+};
 
+// Alle deutschen Stimmen, nach Eignung für das gewählte Geschlecht sortiert (beste zuerst)
+export function allGermanVoices(g = wantedGender()) {
+  return allGerman().sort((a, b) => score(b, g) - score(a, g) || a.name.localeCompare(b.name));
+}
 // Deutsche Stimmen des gewählten Geschlechts (beste zuerst)
 export function germanVoices(g = wantedGender()) {
-  return allGerman().filter((v) => genderOf(v) === g).sort((a, b) => score(b, g) - score(a, g));
+  return allGermanVoices(g).filter((v) => genderOf(v) === g);
 }
 
 let voice = null;
 function pickVoice() {
   const g = wantedGender();
-  const vs = germanVoices(g);
+  const all = allGermanVoices(g);
   const wanted = store.settings.voiceName;
-  voice = (wanted && vs.find((v) => v.name === wanted)) || vs[0]
-    || allGerman().sort((a, b) => score(b, g) - score(a, g))[0] || null; // Ersatz: andere deutsche Stimme
+  // gespeichert ist voiceURI (ältere Versionen: Name)
+  voice = (wanted && (all.find((v) => idOf(v) === wanted) || all.find((v) => v.name === wanted))) || all[0] || null;
 }
 if ('speechSynthesis' in window) {
   pickVoice();
@@ -204,6 +236,22 @@ if ('speechSynthesis' in window) {
 export const currentVoice = () => { pickVoice(); return voice; };
 // true, wenn eine Stimme des gewählten Geschlechts installiert ist
 export const hasWantedVoice = () => germanVoices().length > 0;
+
+// iOS/Safari meldet die Stimmen verzögert und feuert „voiceschanged“ nicht zuverlässig:
+// einige Sekunden nachfragen, bis sich die Liste nicht mehr ändert.
+export function watchVoices(cb, ms = 6000) {
+  if (!('speechSynthesis' in window)) return () => {};
+  let last = -1, stable = 0;
+  const check = () => {
+    const n = speechSynthesis.getVoices().length;
+    if (n !== last) { last = n; stable = 0; cb(); } else stable++;
+  };
+  speechSynthesis.addEventListener?.('voiceschanged', cb);
+  const t = setInterval(() => { check(); if (stable > 6) clearInterval(t); }, 300);
+  setTimeout(() => clearInterval(t), ms);
+  check();
+  return () => { clearInterval(t); speechSynthesis.removeEventListener?.('voiceschanged', cb); };
+}
 
 export function speak(text, { interrupt = true } = {}) {
   if (!store.settings.voice || !('speechSynthesis' in window) || !text) return;

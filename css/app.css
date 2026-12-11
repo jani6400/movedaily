@@ -104,6 +104,8 @@ a { color: inherit; }
 .cat-stretch { color: var(--yellow); }
 .cat-relax { color: var(--aqua); }
 .cat-pullup { color: #FF9F8A; }
+.cat-fascia { color: #8FB4FF; }
+.cat-boxing { color: #FF8FB3; }
 .cat-meditation { color: #C9B6FF; }
 
 /* ---------- Buttons ---------- */

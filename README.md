@@ -1,17 +1,17 @@
 # MoveDaily 🧘‍♂️🔥
 
-Tägliche Workouts (5–30 Minuten) für **Mobility** (Hüfte, Rücken, Knie), **Kräftigung** (Po, Beine, Rumpf), **Dehnen**, **Entspannung** und **Klimmzug-Training** (Stange + Widerstandsband), dazu geführte **Meditationen**.
+Tägliche Workouts (5–30 Minuten) für **Mobility** (Hüfte, Rücken, Knie), **Kräftigung** (Po, Beine, Rumpf), **Dehnen**, **Entspannung** und **Klimmzug-Training** (Stange + Widerstandsband), **Faszienrolle** (Rolle, Tennisball an der Wand) und **Schattenboxen**, dazu geführte **Meditationen**.
 Läuft als installierbare Web-App (PWA) auf dem Handy, offline, ohne Anmeldung. Alle Daten bleiben lokal auf dem Gerät.
 
 ## Features
 
 1. **Zeitwahl** – 5 / 10 / 15 / 20 / 30 Minuten, das Workout wird automatisch zusammengestellt
-2. **Fokuswahl** – Mix, Mobility, Kräftigung, Dehnen, Entspannung, Klimmzug (für den ersten Klimmzug), Meditation (je Länge sechs geführte YouTube-Videos – drei deutsche, drei englische – mit Vorschaubild)
+2. **Fokuswahl** – Mix, Mobility, Kräftigung, Dehnen, Entspannung, Klimmzug (für den ersten Klimmzug), Faszienrolle, Schattenboxen, Meditation (je Länge sechs geführte YouTube-Videos – drei deutsche, drei englische – mit Vorschaubild)
 3. **Workout-Player** – Kreis-Timer, Vorbereitungszeit mit Vorschau, Pause / Weiter / Zurück
 4. **Zeit- oder Wiederholungs-Übungen** – inkl. automatischem Seitenwechsel bei einseitigen Übungen
 5. **3D-Figuren** – realistisches Menschmodell auf Basis von [MakeHuman](https://github.com/makehumancommunity/makehuman) (männlich oder weiblich, mit Gesicht, Haaren, Augen und Sportkleidung), an das eigene Skelett angepasst und per Dual-Quaternion-Skinning animiert; Hände legen sich bei Stützübungen flach auf den Boden; 360° drehbar, beanspruchte Muskeln (rot/orange) und Gelenke hervorgehoben
 6. **Favoriten ❤️ & Ausblenden 🚫** – Favoriten kommen öfter dran, ausgeblendete nie wieder
-7. **Übungsbibliothek** – 79 Übungen (Schwerpunkt Dehnen), filterbar nach Kategorie, Körperbereich, Favoriten
+7. **Übungsbibliothek** – 95 Übungen (Schwerpunkt Dehnen), filterbar nach Kategorie, Körperbereich, Favoriten
 8. **Tägliche Routine** – Workout des Tages (Thema je Wochentag), Serie 🔥 und Kalender
 9. **Signale** – Countdown-Töne, Vibration, Display bleibt an
 10. **Offline & installierbar** – PWA mit App-Icon

@@ -12,6 +12,8 @@ export const FOCI = {
   stretch: { label: 'Dehnen', icon: '🧘', desc: 'Länge & Weite' },
   relax: { label: 'Entspannung', icon: '🌙', desc: 'Runterkommen' },
   pullup: { label: 'Klimmzug', icon: '🏋️', desc: 'Der erste Klimmzug' },
+  fascia: { label: 'Faszienrolle', icon: '🧻', desc: 'Rolle & Ball' },
+  boxing: { label: 'Schattenboxen', icon: '🥊', desc: 'Cardio & Koordination' },
   meditation: { label: 'Meditation', icon: '🧘', desc: 'Geführte Videos' },
 };
 
@@ -45,6 +47,17 @@ const PLANS = {
     { cats: ['mobility'], share: 0.15 },
     { cats: ['pullup'], share: 0.7, main: true },
     { cats: ['stretch'], share: 0.15 },
+  ],
+  // Faszien: rollen, zum Schluss etwas dehnen
+  fascia: [
+    { cats: ['fascia'], share: 0.85, main: true },
+    { cats: ['stretch'], share: 0.15 },
+  ],
+  // Schattenboxen: Beinarbeit zum Aufwärmen steckt in der Kategorie, am Ende dehnen
+  boxing: [
+    { cats: ['mobility'], share: 0.1 },
+    { cats: ['boxing'], share: 0.8, main: true },
+    { cats: ['stretch'], share: 0.1 },
   ],
 };
 

@@ -137,32 +137,41 @@ in vec3 vN; in vec3 vP;
 out vec4 frag;
 void main() { float f = abs(dot(normalize(vN), normalize(-vP))); frag = vec4(uColor, 0.18 + 0.32 * (1.0 - f)); }`;
 
-// Requisiten (Stange, Band): Röhre von uA nach uB mit Radius uR
+// Requisiten. uKind 0: Röhre von uA nach uB mit Radius uR (aPos.w = 1: Deckel), 1: Kugel um uA,
+// 2: Quader um uA mit halben Kantenlängen uB (Wand)
 const PROP_VS = `#version 300 es
-in vec3 aPos;
+in vec4 aPos; in vec3 aNrm;
 uniform mat4 uView, uProj;
-uniform vec3 uA, uB; uniform float uR;
+uniform vec3 uA, uB; uniform float uR; uniform int uKind;
 out vec3 vN; out vec3 vP;
 void main() {
-  vec3 ax = uB - uA; vec3 d = normalize(ax);
-  vec3 u = normalize(cross(d, abs(d.y) < 0.9 ? vec3(0.0, 1.0, 0.0) : vec3(1.0, 0.0, 0.0)));
-  vec3 v = cross(d, u);
-  vec3 n = u * aPos.x + v * aPos.y;
-  vec4 vp = uView * vec4(uA + ax * aPos.z + n * uR, 1.0);
+  vec3 pos, n;
+  if (uKind == 1) { pos = uA + aPos.xyz * uR; n = aPos.xyz; }
+  else if (uKind == 2) { pos = uA + aPos.xyz * uB; n = aNrm; }
+  else {
+    vec3 ax = uB - uA; vec3 d = normalize(ax);
+    vec3 u = normalize(cross(d, abs(d.y) < 0.9 ? vec3(0.0, 1.0, 0.0) : vec3(1.0, 0.0, 0.0)));
+    vec3 v = cross(d, u);
+    vec3 r = u * aPos.x + v * aPos.y;
+    pos = uA + ax * aPos.z + r * uR;
+    n = aPos.w > 0.5 ? d * (aPos.z * 2.0 - 1.0) : r;
+  }
+  vec4 vp = uView * vec4(pos, 1.0);
   vP = vp.xyz; vN = mat3(uView) * n; gl_Position = uProj * vp;
 }`;
 const PROP_FS = `#version 300 es
 precision highp float;
-uniform vec3 uColor;
+uniform vec3 uColor; uniform float uAlpha;
 in vec3 vN; in vec3 vP;
 out vec4 frag;
 void main() {
   vec3 n = normalize(vN), e = normalize(-vP);
+  if (dot(n, e) < 0.0) n = -n;
   float l = max(dot(n, normalize(vec3(0.3, 0.6, 0.75))), 0.0);
   float sp = pow(max(dot(reflect(-normalize(vec3(0.3, 0.6, 0.75)), n), e), 0.0), 24.0);
-  frag = vec4(uColor * (0.42 + 0.62 * l) + vec3(0.35 * sp), 1.0);
+  frag = vec4(uColor * (0.42 + 0.62 * l) + vec3(0.35 * sp) * uAlpha, uAlpha);
 }`;
-const PROP_COL = { bar: [0.47, 0.51, 0.57], band: [1.0, 0.52, 0.11] };
+const PROP_COL = { bar: [0.47, 0.51, 0.57], band: [1.0, 0.52, 0.11], roller: [0.2, 0.42, 0.72], ball: [0.78, 0.86, 0.25], wall: [0.86, 0.88, 0.91] };
 
 // ---------- Initialisierung ----------
 // Gemeinsamer Zustand: erzeugte Netze (Rohdaten) und Wartende
@@ -211,15 +220,48 @@ export function makeRenderer(canvas, { preserve = false } = {}) {
     gl.bindVertexArray(null);
     // Röhre für Requisiten
     const prop = prog(PROP_VS, PROP_FS);
+    // je Vertex: x, y, z, w (Deckel-Kennung), nx, ny, nz
     const cp = [], ci = [];
-    for (let j = 0; j <= 16; j++) for (const t of [0, 1]) { const a = (j / 16) * Math.PI * 2; cp.push(Math.cos(a), Math.sin(a), t); }
-    for (let j = 0; j < 16; j++) { const a = j * 2; ci.push(a, a + 1, a + 2, a + 1, a + 3, a + 2); }
+    const N = 24;
+    for (let j = 0; j <= N; j++) for (const t of [0, 1]) { const a = (j / N) * Math.PI * 2; cp.push(Math.cos(a), Math.sin(a), t, 0, 0, 0, 0); }
+    for (let j = 0; j < N; j++) { const a = j * 2; ci.push(a, a + 1, a + 2, a + 1, a + 3, a + 2); }
+    for (const t of [0, 1]) { // Deckel
+      const c0 = cp.length / 7;
+      cp.push(0, 0, t, 1, 0, 0, 0);
+      for (let j = 0; j <= N; j++) { const a = (j / N) * Math.PI * 2; cp.push(Math.cos(a), Math.sin(a), t, 1, 0, 0, 0); }
+      for (let j = 0; j < N; j++) ci.push(c0, c0 + 1 + j, c0 + 2 + j);
+    }
+    const tubeN = ci.length;
+    // Kugel
+    const s0 = cp.length / 7;
+    for (let i = 0; i <= 12; i++) for (let j = 0; j <= 18; j++) {
+      const th = (i / 12) * Math.PI, ph = (j / 18) * Math.PI * 2;
+      cp.push(Math.sin(th) * Math.cos(ph), Math.cos(th), Math.sin(th) * Math.sin(ph), 0, 0, 0, 0);
+    }
+    for (let i = 0; i < 12; i++) for (let j = 0; j < 18; j++) { const a = s0 + i * 19 + j, b = a + 19; ci.push(a, b, a + 1, b, b + 1, a + 1); }
+    const ballOff = tubeN, ballN = ci.length - tubeN;
+    // Quader
+    const boxOff = ci.length;
+    for (let ax = 0; ax < 3; ax++) for (const sg of [-1, 1]) {
+      const b0 = cp.length / 7;
+      const u = (ax + 1) % 3, v = (ax + 2) % 3;
+      for (const [pu, pv] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) {
+        const q = [0, 0, 0]; q[ax] = sg; q[u] = pu; q[v] = pv;
+        const n = [0, 0, 0]; n[ax] = sg;
+        cp.push(q[0], q[1], q[2], 0, n[0], n[1], n[2]);
+      }
+      ci.push(b0, b0 + 1, b0 + 2, b0, b0 + 2, b0 + 3);
+    }
+    const boxN = ci.length - boxOff;
     const pvao = gl.createVertexArray();
     gl.bindVertexArray(pvao);
     const pvb = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, pvb); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(cp), gl.STATIC_DRAW);
-    const pa = gl.getAttribLocation(prop, 'aPos'); gl.enableVertexAttribArray(pa); gl.vertexAttribPointer(pa, 3, gl.FLOAT, false, 0, 0);
+    const pa = gl.getAttribLocation(prop, 'aPos'); gl.enableVertexAttribArray(pa); gl.vertexAttribPointer(pa, 4, gl.FLOAT, false, 28, 0);
+    const pn = gl.getAttribLocation(prop, 'aNrm');
+    if (pn >= 0) { gl.enableVertexAttribArray(pn); gl.vertexAttribPointer(pn, 3, gl.FLOAT, false, 28, 16); }
     const pib = gl.createBuffer(); gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, pib); gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, new Uint16Array(ci), gl.STATIC_DRAW);
     gl.bindVertexArray(null);
+    const pgeo = { tube: [0, tubeN], ball: [ballOff, ballN], box: [boxOff, boxN] };
     gl.useProgram(body);
     const UB = loc(body, ['uQr', 'uQd', 'uView', 'uProj', 'uCol', 'uMode', 'uTex', 'uCloth']);
     gl.uniform3fv(UB.uCol, new Float32Array([0.80, 0.81, 0.84, 0.16, 0.17, 0.20, 0.25, 0.19, 0.15, 0.09, 0.09, 0.10, 0.88, 0.29, 0.22, 0.95, 0.56, 0.24]));
@@ -227,7 +269,7 @@ export function makeRenderer(canvas, { preserve = false } = {}) {
       gl, canvas, body, floor, joint, UB,
       UF: loc(floor, ['uView', 'uProj', 'uFloor', 'uMat', 'uShadow']),
       UJ: loc(joint, ['uView', 'uProj', 'uJ', 'uColor']),
-      prop, UP: loc(prop, ['uView', 'uProj', 'uA', 'uB', 'uR', 'uColor']), pvao, pcount: ci.length,
+      prop, UP: loc(prop, ['uView', 'uProj', 'uA', 'uB', 'uR', 'uColor', 'uKind', 'uAlpha']), pvao, pgeo,
       fvao, fvb, jvao, jcount: si.length,
       meshes: {},
     };
@@ -690,10 +732,20 @@ export function renderSkinned(view, model, target, gender, w, h, mirror = false,
     gl.uniformMatrix4fv(r.UP.uView, false, VM);
     gl.uniformMatrix4fv(r.UP.uProj, false, PM);
     gl.bindVertexArray(r.pvao);
-    for (const pr of model.props) {
+    // erst feste Requisiten, zuletzt die Wand halbdurchsichtig (verdeckt die Figur nie ganz)
+    gl.disable(gl.CULL_FACE);
+    const list = [...model.props].sort((x, y) => (x.kind === 'box') - (y.kind === 'box'));
+    for (const pr of list) {
+      const kind = pr.kind === 'ball' ? 1 : pr.kind === 'box' ? 2 : 0;
+      const [off, cnt] = r.pgeo[['tube', 'ball', 'box'][kind]];
+      const wall = kind === 2;
+      if (wall) { gl.enable(gl.BLEND); gl.blendFuncSeparate(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA, gl.ONE, gl.ONE_MINUS_SRC_ALPHA); gl.depthMask(false); }
+      gl.uniform1i(r.UP.uKind, kind);
+      gl.uniform1f(r.UP.uAlpha, wall ? 0.55 : 1);
       gl.uniform3fv(r.UP.uA, pr.a); gl.uniform3fv(r.UP.uB, pr.b); gl.uniform1f(r.UP.uR, pr.r);
       gl.uniform3fv(r.UP.uColor, PROP_COL[pr.col] || PROP_COL.bar);
-      gl.drawElements(gl.TRIANGLES, r.pcount, gl.UNSIGNED_SHORT, 0);
+      gl.drawElements(gl.TRIANGLES, cnt, gl.UNSIGNED_SHORT, off * 2);
+      if (wall) { gl.disable(gl.BLEND); gl.depthMask(true); }
     }
   }
 

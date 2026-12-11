@@ -3,7 +3,7 @@
 // Die Posen kommen aus den bestehenden 2D-Keyframes (figure.js) und werden in 3D übertragen:
 // Verkürzte Segmente ([winkel, skalierung]) bekommen die fehlende Tiefe zurück.
 
-import { normalizePose, lerpPose, place, prepare, ease, LEN, propPoint, createFigure as createFigure2D, setFigureGender as setGender2D } from './figure.js';
+import { normalizePose, lerpPose, place, prepare, ease, LEN, propPoint, wallFace, createFigure as createFigure2D, setFigureGender as setGender2D } from './figure.js';
 import { h } from './ui.js';
 import { ensureMesh, renderSkinned, onMeshReady, makeRenderer, disposeRenderer } from './skin3d.js';
 
@@ -230,7 +230,7 @@ function build3D(P, anim) {
     widen('soN', 'soF', b.sw, ['elN', 'wrN'], ['elF', 'wrF']);
     widen('hipN', 'hipF', b.hw, ['knN', 'anN', 'toN'], ['knF', 'anF', 'toF']);
     // Das Verbreitern verschiebt Glieder nach oben/unten: wieder auf den Boden stellen (nicht beim Hängen)
-    if (mode !== 'top' && !(anim.bar === 'hang')) {
+    if (mode !== 'top' && !(anim.bar === 'hang') && !anim.roll) {
       let lo = Infinity;
       for (const k in GROUND_R) if (J[k]) lo = Math.min(lo, J[k][1] - GROUND_R[k]);
       lo = Math.min(lo, J.head[1] - 9);
@@ -244,6 +244,7 @@ function build3D(P, anim) {
     return mode === 'top' ? [a[0], 0, a[1]] : [a[0], -a[1], 0];
   };
   const dir2D = (a, b2) => { const dx = p[b2][0] - p[a][0], dy = p[b2][1] - p[a][1]; const l = Math.hypot(dx, dy) || 1; return [dx / l, dy / l]; };
+  P_RT = P.rt;
   const props = buildProps(p, anim, J, W, plane, mode, b);
   // Das Körpernetz hat die N-Seite rechts (Ruhepose). Liegt N in dieser Ansicht links, wäre die Figur
   // gespiegelt – das lässt sich nicht durch Drehen der Knochen darstellen (Haut reißt an Schulter und Hüfte).
@@ -296,6 +297,7 @@ function build3D(P, anim) {
   return { J, Jm, F, mode, props, swapped };
 }
 
+let P_RT = 0.5; // Kontaktstelle der aktuellen Pose (für den Ball)
 // Abstand der Gelenkmitte zum Boden, wenn das Gelenk aufliegt (wie PR in figure.js)
 const GROUND_R = { hip: 6.5, hipN: 6.5, hipF: 6.5, sc: 6.5, soN: 5.5, soF: 5.5, spine: 6.5, elN: 4, elF: 4, wrN: 4.2, wrF: 4.2, knN: 5, knF: 5, anN: 3.6, anF: 3.6, toN: 2.4, toF: 2.4 };
 
@@ -352,9 +354,32 @@ function anatomicDepth(P, p, anim, mode, plane, segLen) {
   return out;
 }
 
-// Requisiten: Klimmzugstange und Widerstandsband als Röhren { a, b, r, col }
+// Requisiten: Klimmzugstange, Widerstandsband und Faszienrolle als Röhren { a, b, r, col },
+// Ball als Kugel { kind: 'ball', a, r }, Wand als Quader { kind: 'box', a: Mitte, b: halbe Kantenlängen }
 function buildProps(p, anim, J, W, plane, mode, b) {
   const out = [];
+  if (p.roll) {
+    const { c, r, ball } = p.roll;
+    const R = anim.roll;
+    if (ball) {
+      const [s0, s1] = R.seg;
+      const zc = J[s0][2] + (J[s1][2] - J[s0][2]) * (P_RT ?? 0.5);
+      out.push({ kind: 'ball', a: W(c, zc), b: W(c, zc), r, col: 'ball' });
+    } else {
+      const zc = J.hip[2], half = 23;
+      const lat = plane ? (mode === 'top' ? [0, 1, 0] : [0, 0, 1]) : [1, 0, 0];
+      const m = W(c, zc);
+      out.push({ a: V.add(m, V.mul(lat, -half)), b: V.add(m, V.mul(lat, half)), r, col: 'roller' });
+    }
+  }
+  if (anim.wall && plane && mode !== 'top') {
+    const body = prepare(anim).body;
+    const x = wallFace(anim, body), t = 5;
+    const H = Math.max(120, -body.minY + 30);
+    const cx = anim.wall === 'left' ? x - t : x + t;
+    // reicht nach hinten weit, zur Kamera hin nur knapp über den Körper (verdeckt ihn sonst)
+    out.push({ kind: 'box', a: [cx, H / 2, J.hip[2] - 17], b: [t, H / 2, 31], r: 0, col: 'wall' });
+  }
   if (!anim.bar && !anim.band) return out;
   const lat = plane ? (mode === 'top' ? [0, 1, 0] : [0, 0, 1]) : [1, 0, 0];
   const c = W(propPoint(p, anim, 'bar'), 0);
@@ -657,7 +682,10 @@ function boxFor(anim) {
     for (let s = 0; s <= 6; s++) {
       const m = build3D(lerpPose(A, Bf, s / 6), anim);
       for (const k in m.J) for (let d = 0; d < 3; d++) { mn[d] = Math.min(mn[d], m.J[k][d]); mx[d] = Math.max(mx[d], m.J[k][d]); }
-      for (const pr of m.props) for (const q of [pr.a, pr.b]) for (let d = 0; d < 3; d++) { mn[d] = Math.min(mn[d], q[d]); mx[d] = Math.max(mx[d], q[d]); }
+      for (const pr of m.props) {
+        if (pr.kind === 'box') continue; // Wand nicht in den Bildausschnitt einrechnen
+        for (const q of [pr.a, pr.b]) for (let d = 0; d < 3; d++) { mn[d] = Math.min(mn[d], q[d] - pr.r); mx[d] = Math.max(mx[d], q[d] + pr.r); }
+      }
     }
   }
   const rawMinY = mn[1];
@@ -694,7 +722,8 @@ export function createFigure(anim, opts = {}) {
   const canvas = h('canvas', { class: 'fig3d-canvas', role: 'img', 'aria-label': 'Übungsfigur' });
   const wrap = h('div', { class: 'fig3d' + (interactive ? ' interactive' : '') }, canvas);
   const view = {
-    yaw: opts.yaw ?? (mode === 'side' ? -28 : mode === 'top' ? -20 : mode === 'rear' ? -24 : 18),
+    // Wand: Kamera auf die freie Seite; Ball an der Wand fast im Profil, sonst verdeckt ihn der Körper
+    yaw: opts.yaw ?? (anim.base || anim).yaw ?? (mode === 'side' ? ((anim.base || anim).wall === 'left' ? 1 : -1) * ((anim.base || anim).roll?.wall ? 10 : 28) : mode === 'top' ? -20 : mode === 'rear' ? -24 : 18),
     pitch: opts.pitch ?? (mode === 'top' ? 52 : 10),
     box: null, // wird erst beim ersten Zeichnen berechnet (spart Zeit in Listen)
   };

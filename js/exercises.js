@@ -1,7 +1,7 @@
 // Übungsdatenbank.
 // type 'time': dur = Sekunden (pro Seite, falls perSide)
 // type 'reps': reps = Wiederholungen (pro Seite, falls perSide), rep = Sekunden pro Wiederholung (für Zeitschätzung)
-// cats: mobility | strength | stretch | relax | pullup   areas: hip | back | knee | glutes | legs | core | arms
+// cats: mobility | strength | stretch | relax | pullup | fascia | boxing   areas: hip | back | knee | glutes | legs | core | arms
 // anim.bar: 'hang' = hängt an der Klimmzugstange, true = Stange über der Figur; anim.band: [[von, nach], …] Widerstandsband
 // anim: siehe figure.js (frames, anchor, view, arrows, focus, wall, dur, hold, holds, loop)
 
@@ -48,6 +48,12 @@ const PULL_TOP = { torso: 186, neck: 178, uaN: 20, faN: 172, uaF: 18, faF: 170, 
 const KNEE_BAND = { thN: 2, shN: -78, ftN: [-80, 0.8], thF: 0, shF: -80, ftF: [-82, 0.8] };
 const HOLLOW = { torso: -100, neck: -108, uaN: -100, faN: -100, uaF: -102, faF: -102, thN: 102, shN: 102, ftN: 170, thF: 100, shF: 100, ftF: 168, curve: 2 };
 
+// Schattenboxen: Deckung (Fäuste vor dem Kinn), Schrittstellung, Gewicht auf den Ballen
+const BOX_GUARD = { torso: 174, neck: 178, uaN: 26, faN: 168, uaF: 18, faF: 172, thN: 20, shN: -2, ftN: 90, thF: -14, shF: -26, ftF: [112, 0.9] };
+const BOX_JAB = P(BOX_GUARD, { torso: 170, uaN: 90, faN: 92 });
+const BOX_CROSS = P(BOX_GUARD, { torso: 166, neck: 172, uaF: 90, faF: 92, uaN: 24, faN: 170, thF: -8, shF: -20, ftF: [128, 0.9] });
+const BOXF_GUARD = P(FRONT, { torso: 180, neck: 180, uaN: [-10, 0.65, 1], faN: [-168, 0.78, 1], uaF: [10, 0.65, 1], faF: [168, 0.78, 1], thN: [10, 0.95], shN: [-4, 0.95], ftN: [70, 0.45], thF: [-10, 0.95], shF: [4, 0.95], ftF: [-70, 0.45] });
+
 const breathe = (pose, d = {}) => P(pose, { curve: (pose.curve || 0) + (d.curve ?? 3), ...d });
 
 export const AREAS = {
@@ -59,6 +65,8 @@ export const CATS = {
   stretch: { label: 'Dehnen', icon: '🧘' },
   relax: { label: 'Entspannung', icon: '🌙' },
   pullup: { label: 'Klimmzug', icon: '🏋️' },
+  fascia: { label: 'Faszienrolle', icon: '🧻' },
+  boxing: { label: 'Schattenboxen', icon: '🥊' },
 };
 
 export const EXERCISES = [
@@ -151,7 +159,7 @@ export const EXERCISES = [
     id: 'couch-stretch', name: 'Couch Stretch', cats: ['mobility', 'stretch'], areas: ['hip', 'knee'], type: 'time', dur: 40, perSide: true,
     steps: ['Mit dem Rücken zur Wand knien, ein Schienbein an der Wand hoch.', 'Anderen Fuß vorn aufstellen.', 'Oberkörper langsam aufrichten, Po anspannen.'],
     tip: 'Intensive Dehnung für Hüftbeuger und Oberschenkel – langsam steigern.',
-    anim: { wall: 'left', frames: [P(KNEEL, { torso: 158, neck: 168, thN: 90, shN: 0, ftN: 90, thF: -5, shF: 178, ftF: [-95, 0.6], uaN: 45, faN: 25, uaF: 43, faF: 23 }), P(KNEEL, { torso: 182, neck: 180, thN: 92, shN: -4, ftN: 90, thF: -12, shF: 176, ftF: [-95, 0.6], uaN: 15, faN: 60, uaF: 13, faF: 58 })], anchor: 'knF', arrows: ['sc'], focus: ['hipF'], dur: 1800, hold: 800 },
+    anim: { wall: 'left', yaw: -40, frames: [P(KNEEL, { torso: 158, neck: 168, thN: 90, shN: 0, ftN: 90, thF: -5, shF: 178, ftF: [-95, 0.6], uaN: 45, faN: 25, uaF: 43, faF: 23 }), P(KNEEL, { torso: 182, neck: 180, thN: 92, shN: -4, ftN: 90, thF: -12, shF: 176, ftF: [-95, 0.6], uaN: 15, faN: 60, uaF: 13, faF: 58 })], anchor: 'knF', arrows: ['sc'], focus: ['hipF'], dur: 1800, hold: 800 },
   },
   {
     id: 'down-dog', name: 'Herabschauender Hund (Treten)', cats: ['stretch', 'mobility'], areas: ['legs', 'back'], type: 'time', dur: 30,
@@ -548,6 +556,107 @@ export const EXERCISES = [
     tip: 'Kein Ziel, kein Leistungsdruck – einfach da sein.',
     anim: { frames: [P(SUPINE, { uaN: 80, faN: 85, uaF: 82, faF: 86 }), P(SUPINE, { curve: 2, uaN: 80, faN: 85, uaF: 82, faF: 86 })], anchor: 'hip', focus: ['spine'], dur: 4000, hold: 600 },
   },
+  // ================= FASZIENROLLE & BALL =================
+  // anim.roll: siehe figure.js (rollGeo). Pose-Wert rt = Stelle auf dem Körperteil, die auf der Rolle liegt.
+  {
+    id: 'roll-calves', name: 'Waden rollen', cats: ['fascia'], areas: ['legs'], type: 'time', dur: 45,
+    steps: ['Setz dich auf den Boden, die Rolle liegt unter den Waden. Hände hinter dem Po aufstützen.', 'Po leicht anheben und langsam von knapp unter dem Knie bis zur Ferse rollen.', 'Zehen dabei ab und zu nach innen und außen drehen.'],
+    tip: 'Intensiver: ein Bein über das andere legen. Etwa 2–3 Sekunden pro Zentimeter, an festen Stellen kurz verweilen.',
+    anim: { roll: { seg: ['knN', 'anN'], lim: 4.5 }, anchor: 'roll', frames: [P(SIT, { torso: 233, neck: 196, uaN: -8, faN: -5, uaF: -10, faF: -7, thN: 100, shN: 95, ftN: 172, thF: 100, shF: 95, ftF: 172, rt: 0.2 }), P(SIT, { torso: 233, neck: 196, uaN: -8, faN: -5, uaF: -10, faF: -7, thN: 100, shN: 95, ftN: 172, thF: 100, shF: 95, ftF: 172, rt: 0.85 })], arrows: [], dur: 2400, hold: 300 },
+  },
+  {
+    id: 'roll-hamstrings', name: 'Oberschenkelrückseite rollen', cats: ['fascia'], areas: ['legs'], type: 'time', dur: 45,
+    steps: ['Sitzen, die Rolle liegt unter den Oberschenkeln. Hände hinter dem Körper aufstützen.', 'Po anheben und langsam vom Gesäß bis kurz über die Kniekehle rollen.', 'Die Kniekehle selbst auslassen.'],
+    tip: 'Füße locker lassen. Wer mag, rollt mit leicht nach außen bzw. innen gedrehten Beinen.',
+    anim: { roll: { seg: ['hipN', 'knN'], lim: 6 }, anchor: 'roll', frames: [P(SIT, { torso: 228, neck: 194, uaN: -6, faN: -4, uaF: -8, faF: -6, thN: 98, shN: 96, ftN: 172, thF: 98, shF: 96, ftF: 172, rt: 0.25 }), P(SIT, { torso: 228, neck: 194, uaN: -6, faN: -4, uaF: -8, faF: -6, thN: 98, shN: 96, ftN: 172, thF: 98, shF: 96, ftF: 172, rt: 0.85 })], arrows: [], dur: 2400, hold: 300 },
+  },
+  {
+    id: 'roll-quads', name: 'Oberschenkelvorderseite rollen', cats: ['fascia'], areas: ['legs', 'hip'], type: 'time', dur: 45,
+    steps: ['Unterarmstütz: Ellbogen unter den Schultern, die Rolle liegt unter den Oberschenkeln.', 'Bauch fest, mit den Armen langsam vor und zurück schieben – von der Hüfte bis kurz über das Knie.', 'Nicht ins Hohlkreuz fallen.'],
+    tip: 'Den Hüftbeuger direkt unter dem Beckenknochen mitnehmen – oft die festeste Stelle.',
+    anim: { roll: { seg: ['hipN', 'knN'], lim: 6 }, anchor: 'roll', frames: [P(PRONE, { torso: 99, neck: 104, uaN: 0, faN: 88, uaF: 2, faF: 90, thN: -92, shN: -94, ftN: [-100, 0.8], thF: -92, shF: -94, ftF: [-100, 0.8], rt: 0.15 }), P(PRONE, { torso: 99, neck: 104, uaN: 0, faN: 88, uaF: 2, faF: 90, thN: -92, shN: -94, ftN: [-100, 0.8], thF: -92, shF: -94, ftF: [-100, 0.8], rt: 0.85 })], arrows: [], dur: 2400, hold: 300 },
+  },
+  {
+    id: 'roll-glutes', name: 'Gesäß rollen', cats: ['fascia'], areas: ['glutes', 'hip'], type: 'time', dur: 40, perSide: true,
+    steps: ['Setz dich auf die Rolle, Füße stehen am Boden, Hände hinter der Rolle aufstützen.', 'Gewicht auf eine Pobacke verlagern.', 'In kleinen Bewegungen vor und zurück rollen.'],
+    tip: 'Intensiver: den Fuß der Rollseite auf das andere Knie legen (Figur 4).',
+    anim: { roll: { seg: ['hipN', 'knN'], lim: 7 }, anchor: 'roll', frames: [{ torso: 224, neck: 196, uaN: -10, faN: -8, uaF: -12, faF: -10, thN: 132, shN: 6, ftN: 90, thF: 130, shF: 4, ftF: 90, rt: 0.04 }, { torso: 222, neck: 194, uaN: -12, faN: -10, uaF: -14, faF: -12, thN: 126, shN: 8, ftN: 90, thF: 124, shF: 6, ftF: 90, rt: 0.28 }], arrows: [], dur: 1800, hold: 300 },
+  },
+  {
+    id: 'roll-upper-back', name: 'Oberen Rücken rollen', cats: ['fascia'], areas: ['back'], type: 'time', dur: 45,
+    steps: ['Rückenlage, die Rolle quer unter den Schulterblättern. Füße aufgestellt, Arme vor der Brust verschränken.', 'Po anheben und mit den Beinen langsam vor und zurück schieben – von der Brustwirbelsäule bis zu den Schultern.', 'Den unteren Rücken auslassen, Kopf entspannt.'],
+    tip: 'An einer Stelle liegen bleiben und über die Rolle nach hinten sinken – das mobilisiert die Brustwirbelsäule.',
+    anim: { roll: { seg: ['hip', 'sc'], lim: 7 }, anchor: 'roll', frames: [P(HOOK, { torso: -100, neck: -100, uaN: -155, faN: -45, uaF: -153, faF: -47, thN: 128, shN: 22, ftN: 90, thF: 126, shF: 20, ftF: 90, rt: 0.55 }), P(HOOK, { torso: -98, neck: -98, uaN: -155, faN: -45, uaF: -153, faF: -47, thN: 112, shN: 12, ftN: 90, thF: 110, shF: 10, ftF: 90, rt: 0.88 })], arrows: [], dur: 2400, hold: 300 },
+  },
+  {
+    id: 'ball-wall-back', name: 'Ball an der Wand (oberer Rücken)', cats: ['fascia'], areas: ['back', 'arms'], type: 'time', dur: 45, perSide: true,
+    steps: ['Mit dem Rücken zur Wand stellen, einen Tennis- oder Faszienball zwischen Schulterblatt und Wand.', 'Füße einen kleinen Schritt vor, leicht ins Knie gehen und den Ball durch Beugen und Strecken der Beine abrollen.', 'Feste Stellen neben dem Schulterblatt ein paar Atemzüge lang halten.'],
+    tip: 'Nicht direkt auf der Wirbelsäule rollen. Der Arm der Rollseite kann quer vor die Brust – das öffnet das Schulterblatt.',
+    anim: { wall: 'left', roll: { seg: ['hip', 'sc'], lim: 11, ball: true, wall: 'back' }, anchor: 'roll', frames: [P(STAND, { torso: 186, neck: 182, uaN: 6, faN: 12, uaF: -6, faF: -2, thN: 16, shN: 4, thF: 14, shF: 2, rt: 0.62 }), P(STAND, { torso: 186, neck: 182, uaN: 6, faN: 12, uaF: -6, faF: -2, thN: 48, shN: -8, thF: 46, shF: -10, rt: 0.88 })], arrows: [], dur: 2000, hold: 300 },
+  },
+  {
+    id: 'ball-foot', name: 'Fußsohle mit dem Ball', cats: ['fascia'], areas: ['legs'], type: 'time', dur: 40, perSide: true,
+    steps: ['Aufrecht stehen, einen Ball unter die Fußsohle legen. Zum Festhalten eine Hand an Wand oder Stuhl.', 'Den Ball langsam von der Ferse bis zu den Zehenballen rollen.', 'Mehr oder weniger Gewicht auf den Fuß geben, wie es angenehm ist.'],
+    tip: 'Gut vor dem Laufen oder nach einem langen Tag im Stehen. Ein Tennisball ist sanfter, ein Golfball punktueller.',
+    anim: { roll: { seg: ['anN', 'toN'], lim: 3, ball: true }, frames: [P(STAND, { thN: 22, shN: -18, ftN: 92, rt: 0.05 }), P(STAND, { thN: 26, shN: -22, ftN: 88, rt: 0.85 })], anchor: 'hip', arrows: [], dur: 1600, hold: 250 },
+  },
+  {
+    id: 'ball-pec-wall', name: 'Brust mit Ball an der Wand', cats: ['fascia'], areas: ['arms'], type: 'time', dur: 40, perSide: true,
+    steps: ['Mit dem Gesicht zur Wand stellen, den Ball zwischen Brustmuskel (unterhalb des Schlüsselbeins) und Wand.', 'Mit dem Körper sanft gegen den Ball lehnen.', 'In kleinen Kreisen und Linien bis vor die Schulter rollen.'],
+    tip: 'Ein Klassiker gegen nach vorn gezogene Schultern. Den Arm der Rollseite dabei locker hängen lassen oder langsam heben.',
+    anim: { wall: 'right', roll: { seg: ['hip', 'sc'], lim: 11, ball: true, wall: 'front' }, anchor: 'roll', frames: [P(STAND, { torso: 172, neck: 175, uaN: 12, faN: 10, uaF: -20, faF: -15, thN: -12, shN: -12, thF: -14, shF: -14, rt: 0.8 }), P(STAND, { torso: 172, neck: 175, uaN: 60, faN: 70, uaF: -20, faF: -15, thN: -6, shN: -12, thF: -8, shF: -14, rt: 0.92 })], arrows: [], dur: 1600, hold: 300 },
+  },
+
+  // ================= SCHATTENBOXEN =================
+  // Seitansicht: Blick nach rechts, N = vordere (Führ-)Hand, F = hintere Schlaghand
+  {
+    id: 'box-bounce', name: 'Boxer-Stand & Tänzeln', cats: ['boxing'], areas: ['legs'], type: 'time', dur: 40,
+    steps: ['Schrittstellung: ein Fuß vorn, einer hinten, etwa schulterbreit. Knie locker gebeugt, Gewicht auf den Fußballen.', 'Hände als Fäuste vor das Kinn (Deckung), Ellbogen nah am Körper.', 'Locker auf den Ballen federn und kleine Schritte vor, zurück und zur Seite machen.'],
+    tip: 'Warm-up und Grundlage für alles Weitere. Schultern locker, Kinn leicht gesenkt.',
+    anim: { frames: [P(BOX_GUARD, {}), P(BOX_GUARD, { thN: 26, shN: -6, thF: -10, shF: -30, ftF: [118, 0.9] })], anchor: 'toN', yaw: 32, arrows: [], dur: 260, hold: 60 },
+  },
+  {
+    id: 'box-jab-cross', name: 'Jab – Cross (Gerade – Gerade)', cats: ['boxing'], areas: ['arms', 'core'], type: 'time', dur: 40,
+    steps: ['Boxer-Stand, Hände in Deckung.', 'Jab: die vordere Faust gerade nach vorn auf Kinnhöhe strecken und sofort zurück.', 'Cross: die hintere Faust gerade schlagen, dabei die hintere Hüfte und Ferse eindrehen. Danach wieder in Deckung.'],
+    tip: 'Nicht ganz durchstrecken (Ellbogen schonen). Ausatmen bei jedem Schlag, die freie Hand bleibt am Kinn.',
+    anim: { frames: [BOX_GUARD, BOX_JAB, BOX_GUARD, BOX_CROSS], loop: 'cycle', anchor: 'toN', yaw: 32, arrows: ['wrN'], dur: 240, holds: [380, 160, 200, 160] },
+  },
+  {
+    id: 'box-hooks', name: 'Haken links & rechts', cats: ['boxing'], areas: ['arms', 'core'], type: 'time', dur: 40,
+    steps: ['Boxer-Stand, Hände in Deckung.', 'Ellbogen auf Schulterhöhe anheben, der Arm bildet etwa einen rechten Winkel.', 'Die Faust in einem waagrechten Bogen schwingen – die Kraft kommt aus der Drehung von Hüfte und Fuß. Abwechselnd links und rechts.'],
+    tip: 'Der Arm bleibt fest im Winkel, gedreht wird der ganze Körper.',
+    anim: { label: 'von vorn', order: 'front', frames: [BOXF_GUARD, P(BOXF_GUARD, { torso: 176, neck: 178, uaN: [92, 0.82, 1], faN: [-95, 0.62, 1], thN: 10, shN: -8, ftN: [60, 0.5] }), BOXF_GUARD, P(BOXF_GUARD, { torso: 184, neck: 182, uaF: [-92, 0.82, 1], faF: [95, 0.62, 1], thF: -10, shF: 8, ftF: [-60, 0.5] })], loop: 'cycle', arrows: [], dur: 260, holds: [320, 160, 200, 160] },
+  },
+  {
+    id: 'box-uppercuts', name: 'Aufwärtshaken (Uppercuts)', cats: ['boxing'], areas: ['arms', 'legs'], type: 'time', dur: 40,
+    steps: ['Boxer-Stand, Hände in Deckung.', 'Leicht in die Knie gehen und die Schulter der Schlaghand etwas absenken.', 'Aus den Beinen hochdrücken und die Faust mit gebeugtem Arm nach oben vor das Kinn eines gedachten Gegners führen. Abwechselnd.'],
+    tip: 'Die Handfläche zeigt beim Treffen zu dir. Klein und schnell statt weit ausholen.',
+    anim: { frames: [P(BOX_GUARD, { thN: 30, shN: -12, thF: -6, shF: -34, torso: 170 }), P(BOX_GUARD, { torso: 176, uaN: 48, faN: 150 }), P(BOX_GUARD, { thN: 30, shN: -12, thF: -6, shF: -34, torso: 170 }), P(BOX_GUARD, { torso: 174, uaF: 48, faF: 150, ftF: [125, 0.9] })], loop: 'cycle', anchor: 'toN', yaw: 32, arrows: [], dur: 260, holds: [200, 180, 200, 180] },
+  },
+  {
+    id: 'box-slip', name: 'Seitlich ausweichen (Slips)', cats: ['boxing'], areas: ['core', 'legs'], type: 'time', dur: 40,
+    steps: ['Boxer-Stand, Hände in Deckung, Knie locker.', 'Den Oberkörper aus den Knien und der Hüfte etwas zur Seite und nach vorn verlagern, als würdest du einem Schlag ausweichen.', 'Zurück zur Mitte, dann zur anderen Seite.'],
+    tip: 'Den Kopf nur eine Handbreit bewegen – Augen bleiben nach vorn gerichtet.',
+    anim: { label: 'von vorn', order: 'front', frames: [BOXF_GUARD, P(BOXF_GUARD, { torso: 166, neck: 172, thN: [16, 0.85], shN: [-4, 0.85], thF: [-8, 0.9], shF: [6, 0.9] }), BOXF_GUARD, P(BOXF_GUARD, { torso: 194, neck: 188, thN: [8, 0.9], shN: [-6, 0.9], thF: [-16, 0.85], shF: [4, 0.85] })], loop: 'cycle', anchor: 'hip', arrows: [], dur: 320, holds: [200, 200, 200, 200] },
+  },
+  {
+    id: 'box-duck', name: 'Abducken (Bob & Weave)', cats: ['boxing'], areas: ['legs', 'glutes'], type: 'time', dur: 40,
+    steps: ['Boxer-Stand, Hände in Deckung.', 'In einem U-Bogen unter einem gedachten Haken hindurchtauchen: in die Knie gehen und dabei den Oberkörper zur Seite verlagern.', 'Auf der anderen Seite wieder hochkommen, dann zurück.'],
+    tip: 'Aus den Beinen abtauchen, nicht nur den Rücken beugen. Hände bleiben oben.',
+    anim: { label: 'von vorn', order: 'front', frames: [BOXF_GUARD, P(BOXF_GUARD, { torso: 168, neck: 174, thN: [30, 0.62], shN: [-20, 0.78], thF: [-14, 0.65], shF: [8, 0.82] }), BOXF_GUARD, P(BOXF_GUARD, { torso: 192, neck: 186, thN: [14, 0.65], shN: [-8, 0.82], thF: [-30, 0.62], shF: [20, 0.78] })], loop: 'cycle', arrows: ['hip'], dur: 480, holds: [150, 250, 150, 250] },
+  },
+  {
+    id: 'box-combo', name: 'Kombination 1-2-3-2', cats: ['boxing'], areas: ['arms', 'core'], type: 'time', dur: 45,
+    steps: ['Boxer-Stand, Hände in Deckung.', 'Jab (1), Cross (2), vorderer Haken (3), noch einmal Cross (2).', 'Kurz in die Deckung zurück, etwas bewegen und die Kombination wiederholen.'],
+    tip: 'Erst sauber, dann schneller. Nach jeder Kombination kurz zur Seite oder zurück ausweichen.',
+    anim: { frames: [BOX_GUARD, BOX_JAB, BOX_CROSS, P(BOX_GUARD, { torso: 172, uaN: [88, 0.45, 1], faN: [90, 0.55, -1] }), BOX_CROSS], loop: 'cycle', anchor: 'toN', yaw: 32, arrows: [], dur: 220, holds: [600, 120, 120, 120, 120] },
+  },
+  {
+    id: 'box-speed', name: 'Schnelle Geraden', cats: ['boxing'], areas: ['arms', 'core'], type: 'time', dur: 30,
+    steps: ['Etwas breiterer, paralleler Stand, Knie leicht gebeugt, Bauch fest.', 'Abwechselnd schnell und locker gerade nach vorn schlagen.', 'Tempo halten, gleichmäßig weiteratmen.'],
+    tip: 'Kurz und knackig – macht den Puls hoch und die Schultern ausdauernd.',
+    anim: { frames: [P(BOX_GUARD, { uaN: 90, faN: 90, thF: -8, shF: -14 }), P(BOX_GUARD, { uaF: 90, faF: 90, thF: -8, shF: -14 })], loop: 'cycle', anchor: 'toN', yaw: 32, arrows: [], dur: 160, hold: 40 },
+  },
 ];
 
 // ---------- Zielbereiche (für Highlights) ----------
@@ -633,6 +742,22 @@ const TARGETS = {
   'reverse-snow-angel': 'p:upperback,shoulders; s:lowerback',
   'pushup': 'p:chest; s:shoulders,abs',
   'hollow-hold': 'p:abs; s:hipflexors,quads',
+  'roll-calves': 'p:calves',
+  'roll-hamstrings': 'p:hamstrings',
+  'roll-quads': 'p:quads; s:hipflexors',
+  'roll-glutes': 'p:glutes:N; s:hamstrings:N',
+  'roll-upper-back': 'p:upperback; j:spine',
+  'ball-wall-back': 'p:upperback; s:shoulders',
+  'ball-foot': 'p:feet:N; j:ankle:N',
+  'ball-pec-wall': 'p:chest; s:shoulders:N',
+  'box-bounce': 'p:calves; s:quads',
+  'box-jab-cross': 'p:shoulders; s:chest,obliques',
+  'box-hooks': 'p:obliques,shoulders; s:chest',
+  'box-uppercuts': 'p:shoulders,quads; s:obliques',
+  'box-slip': 'p:obliques; s:quads',
+  'box-duck': 'p:quads,glutes; s:obliques',
+  'box-combo': 'p:shoulders,obliques; s:calves',
+  'box-speed': 'p:shoulders; s:arms',
 };
 
 function parseTarget(str = '') {

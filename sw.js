@@ -1,6 +1,6 @@
 // Service Worker: macht die App offline nutzbar.
 // Bei jeder Änderung an den Dateien VERSION erhöhen, damit Handys die neue Version laden.
-const VERSION = 'movedaily-v18';
+const VERSION = 'movedaily-v19';
 
 const FILES = [
   './',
